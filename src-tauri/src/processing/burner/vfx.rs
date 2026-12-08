@@ -54,3 +54,24 @@ pub fn apply_vfx(
     *input_idx += 1;
     (output_name, a_delayed)
 }
+
+/// SFX murni audio (MP3 dari MyInstants): tidak ada overlay video,
+/// cukup delay agar berbunyi tepat di timestamp yang dijadwalkan.
+pub fn apply_sfx_audio(
+    graph: &mut FilterGraph,
+    input_idx: &mut usize,
+    start_time: f64,
+) -> String {
+    let a_input = format!("{}:a", input_idx);
+    let output = format!("a_sfx_{}", input_idx);
+    let start_ms = (start_time * 1000.0).round() as u64;
+
+    let adelay = FilterNode::new("adelay")
+        .param("delays", &format!("{}|{}", start_ms, start_ms))
+        .inputs(&[a_input.as_str()])
+        .outputs(&[output.as_str()]);
+
+    graph.add_node(adelay);
+    *input_idx += 1;
+    output
+}

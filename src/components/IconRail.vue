@@ -46,6 +46,7 @@ import { ref, onMounted } from 'vue';
 import IconDashboard from '~icons/lucide/layout-dashboard';
 import IconScissors from '~icons/lucide/scissors';
 import IconLibrary from '~icons/lucide/library';
+import IconBoxes from '~icons/lucide/boxes';
 import IconSettings from '~icons/lucide/settings';
 import IconInfo from '~icons/lucide/info';
 import IconSun from '~icons/lucide/sun';
@@ -55,6 +56,7 @@ const navItems = [
   { name: 'Dashboard', path: '/', icon: IconDashboard },
   { name: 'Studio', path: '/studio/clipper', icon: IconScissors },
   { name: 'Library', path: '/library', icon: IconLibrary },
+  { name: 'Assets', path: '/assets', icon: IconBoxes },
   { name: 'Settings', path: '/settings', icon: IconSettings },
   { name: 'About', path: '/about', icon: IconInfo },
 ];

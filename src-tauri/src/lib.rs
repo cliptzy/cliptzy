@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod analysis;
+pub mod assets;
 pub mod auth;
 pub mod channels;
 pub mod commands;
@@ -91,6 +92,15 @@ pub fn run() {
             commands::update::update_status,
             commands::update::update_check,
             commands::update::update_apply,
+            commands::assets::list_assets,
+            commands::assets::import_asset,
+            commands::assets::delete_asset,
+            commands::assets::set_asset_emotions,
+            commands::assets::toggle_asset,
+            commands::assets::search_myinstants,
+            commands::assets::download_myinstants_sfx,
+            commands::assets::open_assets_folder,
+            commands::assets::read_asset_audio,
             commands::ai::list_onnx_models,
             commands::ai::download_onnx_model,
             commands::ai::delete_onnx_model,

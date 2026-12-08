@@ -123,6 +123,8 @@ impl Default for AppConfig {
             merge_clips: false,
             ui_locked: false,
             broll_dir: "assets/broll".to_string(),
+            sfx_dir: "assets/sfx".to_string(),
+            vfx_dir: "assets/video_effects".to_string(),
 
             upload_interval: 0.0,
             hw_accel: "cpu".to_string(),

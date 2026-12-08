@@ -9,6 +9,22 @@ use std::sync::OnceLock;
 
 static RE_META_OBJ: OnceLock<Regex> = OnceLock::new();
 
+/// Daftar efek aktif untuk prompt metadata. Dibatasi agar prompt tidak
+/// membengkak saat user mengunduh banyak SFX.
+fn active_effects_summary() -> String {
+    let mut names: Vec<String> = crate::assets::catalog::all_active()
+        .into_iter()
+        .take(40)
+        .map(|e| e.name)
+        .collect();
+    names.truncate(40);
+    if names.is_empty() {
+        "none, random".to_string()
+    } else {
+        format!("none, random, {}", names.join(", "))
+    }
+}
+
 pub struct MetadataGenerator;
 
 impl MetadataGenerator {
@@ -76,10 +92,7 @@ impl MetadataGenerator {
                     "{emotion_str}",
                     "neutral, happy, angry, shock, fear, sad, confused",
                 )
-                .replace(
-                    "{effects_str}",
-                    "none, random, vineboom, tyler1_scream, bruh",
-                )
+                .replace("{effects_str}", &active_effects_summary())
                 .replace("{clip_text}", &text)
                 .replace("{local_tz}", "UTC")
                 .replace("{part}", &(idx + 1).to_string())

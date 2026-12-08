@@ -35,3 +35,19 @@ Platform yang didukung updater: Windows x64 (NSIS) dan macOS arm64/Apple Silicon
    `windows-x86_64` serta `darwin-aarch64`.
 
 Rencana implementasi lengkap ada di `UPDATER_PLAN.md`; detail teknis ada di `AGENTS.md` §4.50.
+
+## Manajemen aset
+
+Halaman **Assets** (di sidebar) mengelola tiga jenis aset: SFX, VFX, dan B-Roll.
+Tab B-Roll tidak lagi ada di Settings.
+
+- **SFX**: cari suara dari MyInstants, pilih beberapa hasil, lalu unduh sekaligus.
+  Dukungan API: `myinstants-api.page.gd` dengan fallback otomatis ke
+  `myinstants.thakur.dev` saat endpoint utama membalas halaman anti-bot.
+  Tag emosi ditebak dari kata kunci dan bisa diubah. SFX baru **default nonaktif**;
+  aktifkan toggle agar ikut dipilih AI saat render.
+- **VFX**: katalog efek greenscreen (import/hapus/toggle) dan 10 filter bawaan FFmpeg.
+- **B-Roll**: import/hapus video untuk mode Split B-roll.
+
+Semua komunikasi dengan backend lewat Tauri `invoke` (`src/composables/useAssets.ts`).
+Suara berasal dari MyInstants.com — kredit untuk MyInstants dan proyek API terkait.

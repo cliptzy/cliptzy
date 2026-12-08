@@ -43,7 +43,6 @@ import IconScissors from '~icons/lucide/scissors';
 import IconFileVideo from '~icons/lucide/file-video';
 import IconLayers from '~icons/lucide/layers';
 import IconUpload from '~icons/lucide/upload';
-import IconImages from '~icons/lucide/image';
 import IconBoxes from '~icons/lucide/boxes';
 import IconRefreshCw from '~icons/lucide/refresh-cw';
 
@@ -56,7 +55,6 @@ import MediaSection from '../components/settings/MediaSection.vue';
 import OutputSection from '../components/settings/OutputSection.vue';
 import CompilationSettingsSection from '../components/settings/CompilationSettingsSection.vue';
 import UploadSection from '../components/settings/UploadSection.vue';
-import BrollAssetsSection from '../components/settings/BrollAssetsSection.vue';
 import ModelsSection from '../components/settings/ModelsSection.vue';
 import UpdateSection from '../components/settings/UpdateSection.vue';
 
@@ -67,7 +65,6 @@ const tabs = [
   { id: 'models', label: 'Model ONNX', icon: IconBoxes, component: ModelsSection },
   { id: 'subtitle', label: 'Subtitle & Teks', icon: IconCaptions, component: SubtitleSection },
   { id: 'media', label: 'Standar Pemotongan', icon: IconScissors, component: MediaSection },
-  { id: 'broll', label: 'Aset B-Roll', icon: IconImages, component: BrollAssetsSection },
   { id: 'output', label: 'Render & Output', icon: IconFileVideo, component: OutputSection },
   { id: 'compilation', label: 'Mode Kompilasi', icon: IconLayers, component: CompilationSettingsSection },
   { id: 'upload', label: 'Auto Upload', icon: IconUpload, component: UploadSection },

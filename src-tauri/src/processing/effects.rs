@@ -1,5 +1,9 @@
 use rand::seq::IndexedRandom;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+fn enabled_by_default() -> bool { true }
+fn source_manual() -> String { "manual".to_string() }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VideoEffect {
@@ -10,52 +14,56 @@ pub struct VideoEffect {
     pub key_color: String,
     pub audio_filter: String,
     pub emotions: Vec<String>,
+    /// ID unik untuk aset buatan user (mis. id MyInstants).
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Apakah aset ini ikut dipertimbangkan auto-selection.
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+    /// Asal aset: bundled | myinstants | manual.
+    #[serde(default = "source_manual")]
+    pub source: String,
+}
+
+/// Probe durasi media (video maupun audio) via ffprobe.
+pub fn probe_duration(path: &Path) -> Option<f64> {
+    let output = std::process::Command::new("ffprobe")
+        .args([
+            "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+        ])
+        .arg(path)
+        .output()
+        .ok()?;
+    if !output.status.success() { return None; }
+    String::from_utf8(output.stdout).ok()?.trim().parse::<f64>().ok()
 }
 
 impl VideoEffect {
     pub fn resolve_path(&self) -> std::path::PathBuf {
-        let in_video_effects = crate::paths::app_data_dir()
-            .join("assets")
-            .join("video_effects")
-            .join(&self.file);
-        if in_video_effects.exists() {
-            in_video_effects
+        let app = crate::paths::app_data_dir().join("assets");
+        let primary = if self.effect_type == "sfx" {
+            app.join("sfx").join(&self.file)
         } else {
-            crate::paths::app_data_dir()
-                .join("assets")
-                .join(&self.file)
+            app.join("video_effects").join(&self.file)
+        };
+        if primary.exists() {
+            primary
+        } else if self.effect_type != "sfx" {
+            app.join(&self.file)
+        } else {
+            primary
         }
+    }
+
+    pub fn is_audio(&self) -> bool {
+        self.effect_type == "sfx"
     }
 
     /// Mengembalikan durasi asli file video meme dalam detik untuk sinkronisasi OSD & overlay
     pub fn get_duration(&self) -> f64 {
         let path = self.resolve_path();
-        if path.exists() {
-            let output = std::process::Command::new("ffprobe")
-                .args([
-                    "-v",
-                    "error",
-                    "-show_entries",
-                    "format=duration",
-                    "-of",
-                    "default=noprint_wrappers=1:nokey=1",
-                ])
-                .arg(&path)
-                .output();
-
-            if let Ok(out) = output {
-                if out.status.success() {
-                    if let Ok(duration_str) = String::from_utf8(out.stdout) {
-                        if let Ok(duration) = duration_str.trim().parse::<f64>() {
-                            return duration;
-                        }
-                    }
-                }
-            }
-        }
-        
-        // Fallback default duration
-        2.50
+        probe_duration(&path).unwrap_or(2.50)
     }
 }
 
@@ -67,8 +75,9 @@ pub struct EffectsManager {
 
 impl EffectsManager {
     pub fn new() -> Self {
-        let effects: Vec<VideoEffect> =
-            serde_json::from_str(EFFECTS_CATALOG_JSON).unwrap_or_default();
+        // Katalog efektif = katalog VFX (overlay bundled/user) + SFX aktif.
+        // File AppData meng-override katalog bawaan; fallback tetap aman.
+        let effects = crate::assets::catalog::all_active();
         Self { effects }
     }
 

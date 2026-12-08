@@ -114,6 +114,8 @@ pub struct AppConfig {
     pub merge_clips: bool,
     pub ui_locked: bool,
     pub broll_dir: String,
+    pub sfx_dir: String,
+    pub vfx_dir: String,
 
     pub emotion: EmotionConfig,
     pub upload_interval: f64,

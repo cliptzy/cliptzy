@@ -177,6 +177,39 @@ pub fn apply_builtin_effects(
     out_label
 }
 
+/// Daftar efek kamera/filter bawaan untuk ditampilkan di halaman Aset.
+/// Ini bukan file aset, jadi `exists = true` dan tidak bisa dihapus.
+pub fn list_builtin_assets() -> Vec<crate::assets::models::AssetItem> {
+    use crate::assets::models::{AssetItem, AssetKind};
+    const LIST: &[(BuiltinEffectType, &str, &str)] = &[
+        (BuiltinEffectType::ScreenShake, "Screen Shake", "Guncangan kamera saat marah/teriakan"),
+        (BuiltinEffectType::WhiteFlash, "White Flash", "Kilatan putih saat jumpscare/punchline"),
+        (BuiltinEffectType::DramaticBW, "Dramatic B&W", "Hitam-putih + vignette saat pasrah/sedih"),
+        (BuiltinEffectType::DeepFried, "Deep Fried", "Kontras & saturasi ekstrem"),
+        (BuiltinEffectType::PunchZoom, "Punch Zoom", "Zoom cepat saat momen canggung"),
+        (BuiltinEffectType::RedTint, "Red Tint", "Nuansa merah bahaya/low HP"),
+        (BuiltinEffectType::Negate, "Negate", "Inversi warna untuk plot twist"),
+        (BuiltinEffectType::FocusBlur, "Focus Blur", "Blur saat bingung/freeze otak"),
+        (BuiltinEffectType::Sepia, "Sepia", "Nada vintage untuk kilas balik"),
+        (BuiltinEffectType::RainbowHue, "Rainbow Hue", "Rotasi warna saat selebrasi"),
+    ];
+    LIST.iter()
+        .map(|(kind, name, description)| AssetItem {
+            id: format!("builtin_{}", format!("{:?}", kind).to_lowercase()),
+            name: format!("{} — {}", name, description),
+            kind: AssetKind::Vfx,
+            file: String::new(),
+            exists: true,
+            enabled: true,
+            emotions: Vec::new(),
+            duration_sec: None,
+            size_bytes: None,
+            source: "builtin".to_string(),
+            builtin: true,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

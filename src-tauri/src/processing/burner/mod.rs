@@ -56,8 +56,12 @@ pub async fn burn_video_effects(
             .collect();
 
     let mut delayed_audio_pads = Vec::new();
+    // SFX (MP3) tidak bisa masuk jalur chromakey/overlay video.
+    let (video_effects, audio_effects): (Vec<_>, Vec<_>) = valid_effects
+        .iter()
+        .partition(|(effect, _)| !effect.effect.is_audio());
 
-    for (effect, _) in &valid_effects {
+    for (effect, _) in &video_effects {
         let (new_v, delayed_a) = vfx::apply_vfx(
             &mut graph,
             &final_v,
@@ -66,6 +70,11 @@ pub async fn burn_video_effects(
             effect.end_time,
         );
         final_v = new_v;
+        delayed_audio_pads.push(delayed_a);
+    }
+
+    for (effect, _) in &audio_effects {
+        let delayed_a = vfx::apply_sfx_audio(&mut graph, &mut input_idx, effect.start_time);
         delayed_audio_pads.push(delayed_a);
     }
 
@@ -150,7 +159,7 @@ pub async fn burn_video_effects(
 
     builder = builder.input_path(input_path.to_path_buf());
 
-    for (_, vfx_path) in &valid_effects {
+    for (_, vfx_path) in video_effects.iter().chain(audio_effects.iter()) {
         builder = builder.input_path(vfx_path.clone());
     }
 

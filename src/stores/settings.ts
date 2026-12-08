@@ -100,6 +100,8 @@ export interface AppConfig {
   merge_clips: boolean;
   ui_locked: boolean;
   broll_dir: string;
+  sfx_dir: string;
+  vfx_dir: string;
 
   upload_interval: number;
   hw_accel: string;
@@ -146,6 +148,8 @@ const defaultSettings: AppConfig = {
   merge_clips: false,
   ui_locked: false,
   broll_dir: "assets/broll",
+  sfx_dir: "assets/sfx",
+  vfx_dir: "assets/video_effects",
 
   upload_interval: 0.0,
   hw_accel: "cpu",

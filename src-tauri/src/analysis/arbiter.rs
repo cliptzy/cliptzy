@@ -141,8 +141,8 @@ pub fn load_transcript_snippets(transcript_path: &Path) -> Vec<TranscriptSnippet
 }
 
 /// Deskripsi semantik humor, reaksi emosional, dan konteks meme dari video effects
-pub fn get_effect_semantic_description(name: &str) -> &'static str {
-    match name {
+pub fn get_effect_semantic_description(name: &str) -> String {
+    let known = match name {
         "cat_slamming table" => "Rage / keyboard smash / slamming table violently in pure gamer anger (Angry)",
         "tyler1_scream" => "Loud unhinged rage scream at the monitor (Angry)",
         "cat_firing ak47" => "Aggressive shooting rampage / revenge spree (Angry)",
@@ -181,7 +181,29 @@ pub fn get_effect_semantic_description(name: &str) -> &'static str {
         "sfx_rizz" => "Smooth guitar rizz sound effect (Happy/Flirt)",
         "shaq_spicy" => "Shaq hot wing reaction tongue wiggle (Happy/Shock)",
         "tyler1_woooo woooo" => "Tyler1 high-pitched panic howling (Fear/Panic)",
-        _ => "General reaction meme (Neutral)",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+
+    // Aset buatan user (MyInstants / import manual) tidak punya deskripsi
+    // statis. Gunakan metadata katalog agar AI tetap punya konteks.
+    let matched = crate::assets::catalog::all_active()
+        .into_iter()
+        .find(|e| e.name == name || e.id.as_deref() == Some(name));
+    match matched {
+        Some(effect) if effect.effect_type == "sfx" => format!(
+            "User sound effect '{}' (emotions: {})",
+            effect.name,
+            if effect.emotions.is_empty() { "neutral".to_string() } else { effect.emotions.join(", ") }
+        ),
+        Some(effect) => format!(
+            "User video effect '{}' (emotions: {})",
+            effect.name,
+            if effect.emotions.is_empty() { "neutral".to_string() } else { effect.emotions.join(", ") }
+        ),
+        None => "General reaction meme (Neutral)".to_string(),
     }
 }
 
