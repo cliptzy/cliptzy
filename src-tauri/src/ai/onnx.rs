@@ -114,13 +114,13 @@ pub const ONNX_MODEL_REGISTRY: &[OnnxModelInfo] = &[
     },
     OnnxModelInfo {
         id: "face",
-        file: "seeta_fd_frontal_v1.0.bin",
-        url: "https://github.com/atomashpolskiy/rustface/raw/master/model/seeta_fd_frontal_v1.0.bin",
-        display_name: "Face Detector (SeetaFace)",
+        file: "face_detection_yunet_2026may.onnx",
+        url: "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx",
+        display_name: "Face Detector (YuNet)",
         category: "Visual",
-        description: "Model rustface (SeetaFace) untuk deteksi bounding box wajah pada keyframes.",
-        approx_size: "~2 MB",
-        tags: &["Face detection"],
+        description: "YuNet (OpenCV Zoo) untuk deteksi bounding box + landmark wajah pada keyframes.",
+        approx_size: "~230 KB",
+        tags: &["Face detection", "Landmarks"],
     },
 ];
 

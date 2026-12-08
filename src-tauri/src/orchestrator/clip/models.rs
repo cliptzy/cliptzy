@@ -10,6 +10,11 @@ pub(crate) struct SegmentTranscriptCacheEntry {
     pub segments: Vec<crate::transcription::models::TranscriptionSegment>,
 }
 
+/// Versi skema/hasil analisis emosi yang tersimpan di cache.
+/// Naikkan setiap kali model analisis diganti besar-besaran (upgrade model ONNX)
+/// agar cache lama tidak dipakai ulang oleh model baru.
+pub const CURRENT_ANALYSIS_VERSION: u32 = 2;
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct EmotionCacheEntry {
     pub source_fingerprint: FileFingerprint,
@@ -26,6 +31,9 @@ pub struct EmotionCacheEntry {
     pub scheduled_effects: Vec<crate::processing::effects::ScheduledEffect>,
     #[serde(default)]
     pub scheduled_builtin_effects: Vec<crate::processing::burner::builtin::ScheduledBuiltinEffect>,
+    /// Versi analisis yang menghasilkan entry ini (0 = sebelum upgrade model).
+    #[serde(default)]
+    pub analysis_version: u32,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug)]

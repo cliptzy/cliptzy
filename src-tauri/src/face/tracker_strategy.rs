@@ -149,18 +149,18 @@ pub fn track_faces_in_frames(
         if !point_tracked {
             let faces = detector.detect_faces(gray.as_raw(), w, h);
             if let Some(largest) = faces.iter().max_by(|a, b| {
-                let area_a = a.bbox().width() * a.bbox().height();
-                let area_b = b.bbox().width() * b.bbox().height();
+                let area_a = (a.width as i64) * (a.height as i64);
+                let area_b = (b.width as i64) * (b.height as i64);
                 area_a.cmp(&area_b)
             }) {
-                let bbox = largest.bbox();
-                last_bbox_dims = Some((bbox.width() as f32, bbox.height() as f32));
+                let (bx, by, bw, bh) = (largest.x, largest.y, largest.width, largest.height);
+                last_bbox_dims = Some((bw as f32, bh as f32));
 
-                let px = bbox.x() as f32 + bbox.width() as f32 * 0.55;
+                let px = bx as f32 + bw as f32 * 0.55;
                 let py = if tracking_mode == "cinematic" {
-                    bbox.y() as f32 + bbox.height() as f32 * 0.4
+                    by as f32 + bh as f32 * 0.4
                 } else {
-                    bbox.y() as f32 + bbox.height() as f32 / 2.0
+                    by as f32 + bh as f32 / 2.0
                 };
 
                 let px = px.clamp(0.0, w as f32 - 1.0);
@@ -174,20 +174,20 @@ pub fn track_faces_in_frames(
 
                 if visual_analyzer.is_some() {
                     let cropped = img.crop_imm(
-                        bbox.x().max(0) as u32,
-                        bbox.y().max(0) as u32,
-                        bbox.width().max(0) as u32,
-                        bbox.height().max(0) as u32,
+                        bx.max(0) as u32,
+                        by.max(0) as u32,
+                        bw.max(0) as u32,
+                        bh.max(0) as u32,
                     );
                     let resized =
                         cropped.resize_exact(224, 224, image::imageops::FilterType::Triangle);
                     crops_to_analyze.push(CropData {
                         ts: ts as f64,
                         bbox: crate::analysis::BoundingBox {
-                            x: bbox.x() as f32 / w as f32,
-                            y: bbox.y() as f32 / h as f32,
-                            w: bbox.width() as f32 / w as f32,
-                            h: bbox.height() as f32 / h as f32,
+                            x: bx as f32 / w as f32,
+                            y: by as f32 / h as f32,
+                            w: bw as f32 / w as f32,
+                            h: bh as f32 / h as f32,
                         },
                         image: resized,
                     });

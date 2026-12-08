@@ -1,4 +1,4 @@
-use super::models::{ClipPayload, EmotionCacheEntry};
+use super::models::{ClipPayload, EmotionCacheEntry, CURRENT_ANALYSIS_VERSION};
 use super::ClipVideoUseCase;
 use crate::analysis::fusion::EmotionFusion;
 use crate::error::CliptzyError;
@@ -34,7 +34,9 @@ impl ClipVideoUseCase {
                 read_json_cache::<EmotionCacheEntry>(&emotion_cache_path),
                 fingerprint(source_video),
             ) {
-                if is_fingerprint_valid(&cached.source_fingerprint, source_video) {
+                if is_fingerprint_valid(&cached.source_fingerprint, source_video)
+                    && cached.analysis_version == CURRENT_ANALYSIS_VERSION
+                {
                     log::info!(
                         "Menggunakan analisis emosi dari cache: {:?}",
                         emotion_cache_path
@@ -140,6 +142,7 @@ impl ClipVideoUseCase {
                             text: timeline.text.clone(),
                             scheduled_effects: timeline.scheduled_effects.clone(),
                             scheduled_builtin_effects: timeline.scheduled_builtin_effects.clone(),
+                            analysis_version: CURRENT_ANALYSIS_VERSION,
                         },
                     );
                 }

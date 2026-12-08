@@ -79,13 +79,11 @@ pub async fn get_face_keyframes(
         }
     };
 
-    let model_path = crate::ai::onnx::ensure_model_downloaded(
-        "seeta_fd_frontal_v1.0.bin",
-        crate::ai::onnx::find_model("face").map(|m| m.url).unwrap_or(""),
-    )
-    .await?;
-
-    let mut detector = FaceDetectorWrapper::new(&model_path).map_err(CliptzyError::Internal)?;
+    let mut detector = FaceDetectorWrapper::new().map_err(CliptzyError::Internal)?;
+    detector
+        .ensure_loaded()
+        .await
+        .map_err(CliptzyError::Internal)?;
 
     let (keyframes, analysis) = track_faces_in_frames(
         &extracted.paths,
@@ -136,13 +134,11 @@ pub async fn get_two_faces_normalized_centers(
     // ---------------------------------------------------------------------
     // 1. Load the face detection model.
     // ---------------------------------------------------------------------
-    let model_path = crate::ai::onnx::ensure_model_downloaded(
-        "seeta_fd_frontal_v1.0.bin",
-        crate::ai::onnx::find_model("face").map(|m| m.url).unwrap_or(""),
-    )
-    .await?;
-
-    let mut detector = FaceDetectorWrapper::new(&model_path).map_err(CliptzyError::Internal)?;
+    let mut detector = FaceDetectorWrapper::new().map_err(CliptzyError::Internal)?;
+    detector
+        .ensure_loaded()
+        .await
+        .map_err(CliptzyError::Internal)?;
 
     // ---------------------------------------------------------------------
     // 2. Extract frames for analysis.
@@ -211,22 +207,19 @@ pub async fn get_two_faces_normalized_centers(
         let mut detections = detections;
         // Sort detections by bounding‑box area descending.
         detections.sort_by(|a, b| {
-            let rect_a = a.bbox();
-            let rect_b = b.bbox();
-            let area_a = rect_a.width() * rect_a.height();
-            let area_b = rect_b.width() * rect_b.height();
+            let area_a = (a.width as i64) * (a.height as i64);
+            let area_b = (b.width as i64) * (b.height as i64);
             area_b.cmp(&area_a)
         });
-        let to_center = |d: &rustface::FaceInfo| {
-            let rect = d.bbox();
-            // The SeetaFace detector's bounding box center often leans slightly to the left
-            // of the actual facial features (nose/eyes) due to hair/ear inclusion.
-            // We apply a 5% empirical shift to the right relative to the bounding box width.
-            let adjusted_x = rect.x() as f32 + (rect.width() as f32 * 0.55);
+        let to_center = |d: &crate::face::detector::DetectedFace| {
+            // Bounding box detector cenderung memusat sedikit di kiri fitur wajah
+            // (hidung/mata) karena rambut/telinga ikut terdeteksi; geser 5% ke kanan
+            // relatif terhadap lebar bbox (empiris, konsisten dengan jalur utama).
+            let adjusted_x = d.x as f32 + (d.width as f32 * 0.55);
 
             NormalizedCenter {
                 cx: adjusted_x / w as f32,
-                cy: (rect.y() as f32 + rect.height() as f32 / 2.0) / h as f32,
+                cy: (d.y as f32 + d.height as f32 / 2.0) / h as f32,
             }
         };
 
