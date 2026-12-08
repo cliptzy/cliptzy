@@ -42,8 +42,9 @@ Halaman **Assets** (di sidebar) mengelola tiga jenis aset: SFX, VFX, dan B-Roll.
 Tab B-Roll tidak lagi ada di Settings.
 
 - **SFX**: cari suara dari MyInstants, pilih beberapa hasil, lalu unduh sekaligus.
-  Dukungan API: `myinstants-api.page.gd` dengan fallback otomatis ke
-  `myinstants.thakur.dev` saat endpoint utama membalas halaman anti-bot.
+  Pencarian memakai scraper native ke situs MyInstants (tanpa API pihak ketiga),
+  dengan fallback ke `myinstants.thakur.dev` hanya jika scraper gagal.
+  Hasil pencarian di-cache 30 menit agar tidak membanjiri situs.
   Tag emosi ditebak dari kata kunci dan bisa diubah. SFX baru **default nonaktif**;
   aktifkan toggle agar ikut dipilih AI saat render.
 - **VFX**: katalog efek greenscreen (import/hapus/toggle) dan 10 filter bawaan FFmpeg.

@@ -673,3 +673,15 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   5. **Render**: SFX (MP3) tidak masuk jalur chromakey/overlay. [`burner/vfx.rs`](file:///C:/cliptzy/src-tauri/src/processing/burner/vfx.rs) mendapat `apply_sfx_audio()` (adelay), dan [`burner/mod.rs`](file:///C:/cliptzy/src-tauri/src/processing/burner/mod.rs) memisahkan efek video vs audio sebelum `amix`.
   6. **AI**: `EffectsManager` memakai katalog dinamis; arbiter punya fallback deskripsi untuk SFX user; prompt metadata tidak lagi hardcode nama efek. SFX baru **default nonaktif** — user harus menyalakan toggle agar ikut auto-selection.
 - **Verifikasi**: `cargo check` & `bun run build` sukses. Endpoint fallback `myinstants.thakur.dev` teruji mengembalikan JSON `{page,data:[{id,name,url}]}` dan MP3 langsung (`audio/mpeg`) dapat diunduh.
+
+### 4.52. Scraper MyInstants Native (Tanpa API Pihak Ketiga sebagai Primary)
+
+- **Problem**: API `myinstants-api.page.gd` membalas anti-bot HTML; API `myinstants.thakur.dev` bekerja tetapi merupakan pihak ketiga. Keduanya menjadi single point of failure.
+- **Analisis**: `robots.txt` MyInstants tidak melarang `/en/search/` maupun `/media/sounds/`. Halaman pencarian di-render server dengan blok `div.instant`, `a.instant-link` (judul + slug), dan `button.small-button[onclick="play('/media/sounds/...mp3', ...)"]`. Parameter pencarian yang benar adalah `name` (bukan `q`).
+- **Solusi**:
+  1. Dependency `scraper = "0.29"` untuk parsing HTML via CSS selector; `regex` hanya untuk menarik argumen pertama dari `play(...)`.
+  2. [`src-tauri/src/assets/myinstants.rs`](file:///C:/cliptzy/src-tauri/src/assets/myinstants.rs): `scrape_search()` mengambil `https://www.myinstants.com/en/search/?name=<query>&page=<n>`; `parse_search_html()` (murni, unit-testable) mengekstrak `id`, `title`, `mp3`, `url` dan membuang duplikat; `duration` dikosongkan dan diisi `ffprobe` setelah unduh.
+  3. Primary → fallback: scraper native dulu, lalu `myinstants.thakur.dev` hanya jika scraper gagal. Endpoint `page.gd` dibuang.
+  4. Cache hasil pencarian 30 menit di `AppData/cache/myinstants/<sha256>.json` (atomik via `.part`), jeda 300 ms per halaman, konkurensi unduh tetap ≤3.
+  5. Unit test fixture HTML ditambahkan (`cargo test --lib assets::myinstants`).
+- **Verifikasi**: `cargo test --lib assets::myinstants` ✅ (1 test). `cargo check` ✅. Atribusi MyInstants di UI tetap dipertahankan.

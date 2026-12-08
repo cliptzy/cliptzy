@@ -6,18 +6,24 @@ use crate::assets::models::{
 use crate::config::models::AppConfig;
 use crate::error::CliptzyError;
 use futures_util::StreamExt;
+use regex::Regex;
+use scraper::{Html, Selector};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri::Emitter;
 
-const API_BASE: &str = "https://myinstants-api.page.gd";
+const SITE_BASE: &str = "https://www.myinstants.com";
 const FALLBACK_BASE: &str = "https://myinstants.thakur.dev";
 const MAX_PARALLEL: usize = 3;
+const CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+const PAGE_DELAY: Duration = Duration::from_millis(300);
 
 fn client() -> Result<reqwest::Client, CliptzyError> {
     reqwest::Client::builder()
         .user_agent("Cliptzy/0.1 (+https://github.com/cliptzy/cliptzy)")
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| CliptzyError::Internal(format!("Gagal membuat HTTP client: {}", e)))
 }
@@ -27,25 +33,154 @@ pub async fn search(query: &str, page: u32) -> Result<Vec<MyInstantsSound>, Clip
     if query.is_empty() {
         return Err(CliptzyError::Config("Query pencarian tidak boleh kosong".to_string()));
     }
-    let query = urlencoding(query);
     let page = page.max(1);
 
-    // Primary: myinstants-api.page.gd. Hosting InfinityFree kadang membalas
-    // halaman anti-bot challenge (HTML), bukan JSON — fallback ke API alternatif.
-    let primary = format!("{}/search?q={}&page={}", API_BASE, query, page);
-    if let Some(sounds) = try_fetch(&primary).await {
+    if let Some(cached) = read_cache(query, page) {
+        log::debug!("MyInstants cache hit: '{}' halaman {}", query, page);
+        return Ok(cached);
+    }
+
+    // Primary: scraper native langsung ke situs MyInstants.
+    if let Ok(Some(sounds)) = scrape_search(query, page).await {
+        write_cache(query, page, &sounds);
         return Ok(sounds);
     }
-    log::warn!("MyInstantsAPI primary tidak merespons JSON, mencoba fallback");
+    log::warn!("Scraper MyInstants gagal, mencoba API fallback");
 
-    let fallback = format!("{}/api/search?q={}&page={}", FALLBACK_BASE, query, page);
+    // Fallback terakhir: API komunitas (bukan primary).
+    let fallback = format!(
+        "{}/api/search?q={}&page={}",
+        FALLBACK_BASE,
+        urlencoding(query),
+        page
+    );
     if let Some(sounds) = try_fetch(&fallback).await {
+        write_cache(query, page, &sounds);
         return Ok(sounds);
     }
 
     Err(CliptzyError::Download(
-        "Gagal menghubungi kedua endpoint MyInstantsAPI".to_string(),
+        "Gagal mencari SFX: scraper dan API fallback tidak merespons".to_string(),
     ))
+}
+
+/// Ambil halaman pencarian MyInstants dan ekstrak blok `div.instant`.
+async fn scrape_search(query: &str, page: u32) -> Result<Option<Vec<MyInstantsSound>>, CliptzyError> {
+    tokio::time::sleep(PAGE_DELAY).await;
+    let url = format!(
+        "{}/en/search/?name={}&page={}",
+        SITE_BASE,
+        urlencoding(query),
+        page
+    );
+    let response = client()?.get(&url).send().await.map_err(|e| {
+        CliptzyError::Download(format!("Gagal menghubungi MyInstants: {}", e))
+    })?;
+
+    if !response.status().is_success() {
+        log::warn!("MyInstants mengembalikan HTTP {}", response.status());
+        return Ok(None);
+    }
+    let html = response.text().await.map_err(|e| {
+        CliptzyError::Download(format!("Gagal membaca halaman MyInstants: {}", e))
+    })?;
+    if !html.contains("class=\"instant\"") {
+        log::warn!("Halaman MyInstants bukan hasil pencarian (anti-bot?)");
+        return Ok(None);
+    }
+
+    let sounds = parse_search_html(&html);
+    Ok(if sounds.is_empty() { None } else { Some(sounds) })
+}
+
+/// Parser murni (tanpa I/O) agar bisa diunit-test dengan fixture HTML.
+fn parse_search_html(html: &str) -> Vec<MyInstantsSound> {
+    let document = Html::parse_document(html);
+    let instant_selector = match Selector::parse("div.instant") {
+        Ok(selector) => selector,
+        Err(_) => return Vec::new(),
+    };
+    let link_selector = Selector::parse("a.instant-link").ok();
+    let button_selector = Selector::parse("button.small-button[onclick]").ok();
+    let play_regex = Regex::new(r"play\(\s*'([^']+)'").ok();
+
+    let mut sounds = Vec::new();
+    let mut seen = HashSet::new();
+
+    for instant in document.select(&instant_selector) {
+        let link = link_selector
+            .as_ref()
+            .and_then(|selector| instant.select(selector).next());
+        let title = link
+            .map(|element| element.text().collect::<String>().trim().to_string())
+            .unwrap_or_default();
+        let href = link
+            .and_then(|element| element.value().attr("href"))
+            .unwrap_or("");
+        let slug = href.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        let id = slug.to_string();
+
+        let onclick = button_selector
+            .as_ref()
+            .and_then(|selector| instant.select(selector).next())
+            .and_then(|element| element.value().attr("onclick"))
+            .unwrap_or("");
+        let mp3_path = play_regex
+            .as_ref()
+            .and_then(|regex| regex.captures(onclick))
+            .and_then(|captures| captures.get(1))
+            .map(|m| m.as_str())
+            .unwrap_or("");
+
+        if title.is_empty() || id.is_empty() || mp3_path.is_empty() || !seen.insert(id.clone()) {
+            continue;
+        }
+        let mp3 = if mp3_path.starts_with("http") {
+            mp3_path.to_string()
+        } else {
+            format!("{}{}", SITE_BASE, mp3_path)
+        };
+        sounds.push(MyInstantsSound {
+            id,
+            title,
+            mp3,
+            url: format!("{}/en/instant/{}/", SITE_BASE, slug),
+            duration: None,
+        });
+    }
+    sounds
+}
+
+fn cache_path(query: &str, page: u32) -> PathBuf {
+    let key = format!("{}|{}", query.to_lowercase(), page);
+    let digest = Sha256::digest(key.as_bytes());
+    let hash: String = digest.iter().map(|byte| format!("{:02x}", byte)).collect();
+    crate::paths::app_data_dir()
+        .join("cache")
+        .join("myinstants")
+        .join(format!("{}.json", hash))
+}
+
+fn read_cache(query: &str, page: u32) -> Option<Vec<MyInstantsSound>> {
+    let path = cache_path(query, page);
+    let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
+    if modified.elapsed().ok()? > CACHE_TTL {
+        return None;
+    }
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+fn write_cache(query: &str, page: u32, sounds: &[MyInstantsSound]) {
+    let path = cache_path(query, page);
+    if let Some(parent) = path.parent() {
+        if std::fs::create_dir_all(parent).is_err() {
+            return;
+        }
+    }
+    let temp = path.with_extension("json.part");
+    if std::fs::write(&temp, serde_json::to_string_pretty(sounds).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(&temp, &path);
+    }
 }
 
 async fn try_fetch(url: &str) -> Option<Vec<MyInstantsSound>> {
@@ -55,7 +190,7 @@ async fn try_fetch(url: &str) -> Option<Vec<MyInstantsSound>> {
     }
     let text = response.text().await.ok()?;
     if text.trim_start().starts_with('<') {
-        return None; // anti-bot challenge page
+        return None; // halaman anti-bot, bukan JSON
     }
     serde_json::from_str::<MyInstantsResponse>(&text)
         .ok()
@@ -260,4 +395,42 @@ async fn download_one(
         enabled: false,
         source: "myinstants".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_instant_blocks_from_search_html() {
+        let html = r#"
+        <div id="instants_container">
+          <div class="instant">
+            <button class="small-button" onclick="play('/media/sounds/vine-boom.mp3', 'loader-1', 'vine-boom-sound-70972')"></button>
+            <a href="/en/instant/vine-boom-sound-70972/" class="instant-link link-secondary">VINE BOOM SOUND</a>
+          </div>
+          <div class="instant">
+            <button class="small-button" onclick="play('/media/sounds/bruh.mp3', 'loader-2', 'bruh-123')"></button>
+            <a href="/en/instant/bruh-123/" class="instant-link link-secondary">BRUH</a>
+          </div>
+          <div class="instant">
+            <button class="small-button" onclick="play('/media/sounds/dup.mp3', 'loader-3', 'bruh-123')"></button>
+            <a href="/en/instant/bruh-123/" class="instant-link link-secondary">BRUH duplicate</a>
+          </div>
+        </div>"#;
+
+        let sounds = parse_search_html(html);
+        assert_eq!(sounds.len(), 2, "duplikat harus dibuang");
+        assert_eq!(sounds[0].id, "vine-boom-sound-70972");
+        assert_eq!(sounds[0].title, "VINE BOOM SOUND");
+        assert_eq!(
+            sounds[0].mp3,
+            "https://www.myinstants.com/media/sounds/vine-boom.mp3"
+        );
+        assert_eq!(
+            sounds[0].url,
+            "https://www.myinstants.com/en/instant/vine-boom-sound-70972/"
+        );
+        assert!(sounds[0].duration.is_none());
+    }
 }
