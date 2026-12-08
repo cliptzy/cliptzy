@@ -116,15 +116,16 @@ impl VisualEmotionAnalyzer {
             return (EmotionLabel::Neutral, max_val);
         }
 
-        // Mapping id2label onnx-community/face-emotion-detection-ONNX (FER2013):
-        // 0: Angry, 1: Disgust, 2: Fear, 3: Happy, 4: Sad, 5: Surprise, 6: Neutral
+        // Mapping id2label onnx-community/vit-face-emotion-recognition-ONNX
+        // (ViT multi-dataset: EmoSet+FER2013+RAF-DB+RAVDESS):
+        // 0: Anger, 1: Disgust, 2: Fear, 3: Happiness, 4: Neutral, 5: Sadness, 6: Surprise
         let (emotion, score) = match max_idx {
             0 => {
                 // Kalibrasi Anti-False Angry:
                 // Gamer/streamer sering mengerutkan alis saat fokus melihat monitor.
                 // FER2013 sering mendeteksi ini sebagai Angry dengan probabilitas tipis (0.25 - 0.38).
                 // Hanya klasifikasikan sebagai Angry jika benar-benar intens (>= 0.42) dan selisih terhadap Neutral >= 0.10.
-                let neutral_prob = probs[6];
+                let neutral_prob = probs[4];
                 if max_val >= 0.42 && (max_val - neutral_prob) >= 0.10 {
                     (EmotionLabel::Angry, max_val)
                 } else {
@@ -134,21 +135,21 @@ impl VisualEmotionAnalyzer {
             }
             1 => {
                 // Disgust sering kali artefak pergerakan bibir saat berbicara
-                (EmotionLabel::Neutral, probs[6].max(0.40))
+                (EmotionLabel::Neutral, probs[4].max(0.40))
             }
             2 => (EmotionLabel::Fear, max_val),
             3 => (EmotionLabel::Happy, max_val),
-            4 => {
+            4 => (EmotionLabel::Neutral, max_val),
+            5 => {
                 // Sadness ringan sering kali hanya wajah menunduk melihat keyboard
-                let neutral_prob = probs[6];
+                let neutral_prob = probs[4];
                 if max_val >= 0.36 && (max_val - neutral_prob) >= 0.08 {
                     (EmotionLabel::Sad, max_val)
                 } else {
                     (EmotionLabel::Neutral, neutral_prob.max(max_val * 0.75))
                 }
             }
-            5 => (EmotionLabel::Shock, max_val), // Surprise -> Shock
-            6 => (EmotionLabel::Neutral, max_val),
+            6 => (EmotionLabel::Shock, max_val), // Surprise -> Shock
             _ => (EmotionLabel::Neutral, max_val),
         };
 
@@ -184,5 +185,52 @@ impl EmotionAnalyzer for VisualEmotionAnalyzer {
         .await?;
 
         Ok(segments_opt.unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_map_probs_new_label_order() {
+        // Urutan baru (multi-dataset): 0 Anger, 1 Disgust, 2 Fear, 3 Happiness,
+        // 4 Neutral, 5 Sadness, 6 Surprise.
+        let happy = [0.05, 0.02, 0.03, 0.70, 0.10, 0.05, 0.05];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&happy).0,
+            EmotionLabel::Happy
+        );
+
+        let neutral = [0.05, 0.02, 0.03, 0.10, 0.65, 0.10, 0.05];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&neutral).0,
+            EmotionLabel::Neutral
+        );
+
+        let shock = [0.05, 0.02, 0.03, 0.10, 0.10, 0.05, 0.65];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&shock).0,
+            EmotionLabel::Shock
+        );
+
+        // Sadness kini di indeks 5 (bukan 4 seperti model FER2013 lama).
+        let sad = [0.05, 0.02, 0.03, 0.10, 0.20, 0.55, 0.05];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&sad).0,
+            EmotionLabel::Sad
+        );
+
+        // Angry tetap butuh intensitas + margin terhadap Neutral (indeks 4).
+        let angry_weak = [0.35, 0.02, 0.03, 0.10, 0.30, 0.15, 0.05];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&angry_weak).0,
+            EmotionLabel::Neutral
+        );
+        let angry_strong = [0.60, 0.02, 0.03, 0.10, 0.10, 0.10, 0.05];
+        assert_eq!(
+            VisualEmotionAnalyzer::map_probs_to_emotion(&angry_strong).0,
+            EmotionLabel::Angry
+        );
     }
 }

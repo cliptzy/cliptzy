@@ -16,7 +16,7 @@ pub struct TextSentimentAnalyzer {
 impl TextSentimentAnalyzer {
     pub fn new() -> Self {
         let model_info = crate::ai::onnx::find_model("text");
-        let file = model_info.map(|m| m.file).unwrap_or("multilingual_emotion.onnx");
+        let file = model_info.map(|m| m.file).unwrap_or("thymos_emotion_int8.onnx");
         let url = model_info.map(|m| m.url).unwrap_or("");
         Self {
             model: OnnxModelManager::new(file, url),
@@ -32,7 +32,7 @@ impl TextSentimentAnalyzer {
         let tokenizer_info = crate::ai::onnx::find_model("text_tokenizer");
         let tok_file = tokenizer_info
             .map(|m| m.file)
-            .unwrap_or("multilingual_emotion_tokenizer.json");
+            .unwrap_or("thymos_tokenizer.json");
         let tok_url = tokenizer_info.map(|m| m.url).unwrap_or("");
 
         let tokenizer_path = ensure_model_downloaded(tok_file, tok_url).await?;
@@ -40,20 +40,67 @@ impl TextSentimentAnalyzer {
     }
 }
 
-// Map tanaos-emotion-detection-v1 (Multilingual MiniLM) classes to EmotionLabel:
-// 0: joy, 1: anger, 2: fear, 3: sadness, 4: surprise, 5: disgust, 6: excitement, 7: neutral
-fn map_multilingual_emotion(idx: usize) -> Option<EmotionLabel> {
+/// Threshold terkalibrasi per label GoEmotions dari `labels.json` upstream
+/// (urutan: admiration, amusement, anger, annoyance, approval, caring, confusion,
+/// curiosity, desire, disappointment, disapproval, disgust, embarrassment,
+/// excitement, fear, gratitude, grief, joy, love, nervousness, optimism, pride,
+/// realization, relief, remorse, sadness, surprise, neutral).
+const GOEMOTIONS_THRESHOLDS: [f32; 28] = [
+    0.3300, 0.2365, 0.1763, 0.1569, 0.1552, 0.2100, 0.2494, 0.1762, 0.2545, 0.1533, 0.1837,
+    0.2100, 0.2850, 0.1962, 0.2665, 0.4717, 0.1996, 0.2738, 0.4381, 0.2550, 0.2777, 0.2380,
+    0.1725, 0.1841, 0.2835, 0.2024, 0.2178, 0.2491,
+];
+
+/// Kelompokkan label GoEmotions ke `EmotionLabel` (ekstensi grouping Ekman pada
+/// paper GoEmotions; confusion dipetakan ke Confused, curiosity dilewati).
+fn goemotions_group(idx: usize) -> Option<EmotionLabel> {
     match idx {
-        0 => Some(EmotionLabel::Happy),
-        1 => Some(EmotionLabel::Angry),
-        2 => Some(EmotionLabel::Fear),
-        3 => Some(EmotionLabel::Sad),
-        4 => Some(EmotionLabel::Shock),
-        5 => Some(EmotionLabel::Angry),
-        6 => Some(EmotionLabel::Happy),
-        7 => Some(EmotionLabel::Neutral),
+        // anger, annoyance, disapproval, disgust
+        2 | 3 | 10 | 11 => Some(EmotionLabel::Angry),
+        // admiration, amusement, approval, caring, desire, excitement, gratitude,
+        // joy, love, optimism, pride, relief
+        0 | 1 | 4 | 5 | 8 | 13 | 15 | 17 | 18 | 20 | 21 | 23 => Some(EmotionLabel::Happy),
+        // fear, nervousness
+        14 | 19 => Some(EmotionLabel::Fear),
+        // disappointment, embarrassment, grief, remorse, sadness
+        9 | 12 | 16 | 24 | 25 => Some(EmotionLabel::Sad),
+        // realization, surprise
+        22 | 26 => Some(EmotionLabel::Shock),
+        // confusion
+        6 => Some(EmotionLabel::Confused),
+        // neutral
+        27 => Some(EmotionLabel::Neutral),
+        // curiosity (7) tidak dipetakan
         _ => None,
     }
+}
+
+/// Pilih emosi grup dengan probabilitas tertinggi yang melewati threshold
+/// terkalibrasi labelnya. Output ONNX thymos sudah berupa probabilitas
+/// (sigmoid di dalam graph); bila nilai di luar [0,1] diasumsikan logit.
+fn grouped_goemotions_emotion(raw: &[f32]) -> Option<(EmotionLabel, f32)> {
+    let needs_sigmoid = raw.iter().any(|&v| !(0.0..=1.0).contains(&v));
+    let prob = |idx: usize| -> f32 {
+        match raw.get(idx) {
+            Some(&v) if needs_sigmoid => 1.0 / (1.0 + (-v).exp()),
+            Some(&v) => v,
+            None => 0.0,
+        }
+    };
+
+    let mut best: Option<(EmotionLabel, f32)> = None;
+    for idx in 0..GOEMOTIONS_THRESHOLDS.len() {
+        let Some(group) = goemotions_group(idx) else {
+            continue;
+        };
+        let p = prob(idx);
+        if p >= GOEMOTIONS_THRESHOLDS[idx]
+            && best.as_ref().map(|(_, bp)| p > *bp).unwrap_or(true)
+        {
+            best = Some((group, p));
+        }
+    }
+    best
 }
 
 #[derive(serde::Deserialize)]
@@ -139,6 +186,11 @@ impl EmotionAnalyzer for TextSentimentAnalyzer {
         let mut guard = self.model.get_session()?;
         let session = &mut *guard;
         let has_token_type_ids = session.inputs().iter().any(|inp| inp.name() == "token_type_ids");
+        let output_name = session
+            .outputs()
+            .first()
+            .map(|o| o.name().to_string())
+            .unwrap_or_else(|| "logits".to_string());
 
         let mut segments = Vec::new();
 
@@ -169,8 +221,8 @@ impl EmotionAnalyzer for TextSentimentAnalyzer {
             let input_ids = encoding.get_ids().to_vec();
             let attention_mask = encoding.get_attention_mask().to_vec();
 
-            // Handle chunking (max 512 tokens)
-            let max_tokens = 512;
+            // Handle chunking (konteks training thymos: 96 token termasuk BOS/EOS)
+            let max_tokens = 96;
             let chunks_count = (input_ids.len() + max_tokens - 1) / max_tokens;
             if chunks_count == 0 {
                 continue;
@@ -215,41 +267,30 @@ impl EmotionAnalyzer for TextSentimentAnalyzer {
                 };
 
                 if let Ok(outputs) = outputs_res {
-                    if let Ok((_shape, logits)) = outputs["logits"].try_extract_tensor::<f32>() {
-                        let max_logit = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-                        let exp_sum: f32 = logits.iter().map(|&x| (x - max_logit).exp()).sum();
-
-                        let mut max_prob = 0.0;
-                        let mut best_label = None;
-
-                        for (idx, &logit) in logits.iter().enumerate() {
-                            let prob = (logit - max_logit).exp() / exp_sum;
-                            if prob > max_prob {
-                                max_prob = prob;
-                                if let Some(emotion) = map_multilingual_emotion(idx) {
-                                    best_label = Some(emotion);
-                                }
-                            }
-                        }
-
-                        if let Some(emotion) = best_label {
-                            // Only record distinct emotional expressions
-                            if max_prob > 0.35 {
-                                segments.push(AnalysisSegment {
-                                    start_time: t_seg.start + (c as f64 * chunk_duration),
-                                    end_time: t_seg.start + ((c + 1) as f64 * chunk_duration),
-                                    emotion,
-                                    score: max_prob,
-                                    bounding_box: None,
-                                });
-                            }
+                    if let Ok((_shape, probs)) =
+                        outputs[output_name.as_str()].try_extract_tensor::<f32>()
+                    {
+                        // Output thymos adalah probabilitas sigmoid per label
+                        // (multi-label); kelompokkan ke Ekman dengan threshold
+                        // terkalibrasi per label.
+                        if let Some((emotion, score)) = grouped_goemotions_emotion(probs) {
+                            segments.push(AnalysisSegment {
+                                start_time: t_seg.start + (c as f64 * chunk_duration),
+                                end_time: t_seg.start + ((c + 1) as f64 * chunk_duration),
+                                emotion,
+                                score,
+                                bounding_box: None,
+                            });
                         }
                     }
                 }
             }
         }
 
-        info!("Extracted {} text emotions from Multilingual MiniLM", segments.len());
+        info!(
+            "Extracted {} text emotions from Thymos (GoEmotions)",
+            segments.len()
+        );
         Ok(segments)
     }
 }
@@ -259,15 +300,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_map_multilingual_emotion() {
-        assert_eq!(map_multilingual_emotion(0), Some(EmotionLabel::Happy)); // joy
-        assert_eq!(map_multilingual_emotion(1), Some(EmotionLabel::Angry)); // anger
-        assert_eq!(map_multilingual_emotion(2), Some(EmotionLabel::Fear)); // fear
-        assert_eq!(map_multilingual_emotion(3), Some(EmotionLabel::Sad)); // sadness
-        assert_eq!(map_multilingual_emotion(4), Some(EmotionLabel::Shock)); // surprise
-        assert_eq!(map_multilingual_emotion(6), Some(EmotionLabel::Happy)); // excitement
-        assert_eq!(map_multilingual_emotion(7), Some(EmotionLabel::Neutral)); // neutral
-        assert_eq!(map_multilingual_emotion(99), None);
+    fn test_grouped_goemotions_emotion() {
+        // Urutan label: 0 admiration, 1 amusement, 2 anger, 3 annoyance, 4 approval,
+        // 5 caring, 6 confusion, 7 curiosity, 8 desire, 9 disappointment,
+        // 10 disapproval, 11 disgust, 12 embarrassment, 13 excitement, 14 fear,
+        // 15 gratitude, 16 grief, 17 joy, 18 love, 19 nervousness, 20 optimism,
+        // 21 pride, 22 realization, 23 relief, 24 remorse, 25 sadness,
+        // 26 surprise, 27 neutral.
+        let mut probs = vec![0.05f32; 28];
+        probs[2] = 0.80; // anger -> Angry
+        probs[17] = 0.60; // joy -> Happy (lebih rendah dari anger)
+        let (label, score) = grouped_goemotions_emotion(&probs).unwrap();
+        assert_eq!(label, EmotionLabel::Angry);
+        assert!((score - 0.80).abs() < 1e-6);
+
+        // Di bawah threshold terkalibrasi labelnya -> tidak ada segmen.
+        let mut weak = vec![0.05f32; 28];
+        weak[2] = 0.10; // anger threshold 0,1763
+        assert!(grouped_goemotions_emotion(&weak).is_none());
+
+        // curiosity tidak dipetakan ke grup mana pun.
+        let mut curious = vec![0.05f32; 28];
+        curious[7] = 0.90;
+        assert!(grouped_goemotions_emotion(&curious).is_none());
+
+        // disgust (11) masuk grup Angry.
+        let mut disgust = vec![0.05f32; 28];
+        disgust[11] = 0.55;
+        assert_eq!(
+            grouped_goemotions_emotion(&disgust).unwrap().0,
+            EmotionLabel::Angry
+        );
+
+        // Nilai di luar [0,1] diperlakukan sebagai logit (sigmoid).
+        let mut logits = vec![-3.0f32; 28];
+        logits[26] = 2.0; // surprise -> Shock, sigmoid(2)≈0,88 > 0,2178
+        assert_eq!(
+            grouped_goemotions_emotion(&logits).unwrap().0,
+            EmotionLabel::Shock
+        );
     }
 
     #[test]
@@ -315,7 +386,7 @@ mod tests {
     fn test_load_real_tokenizer_if_present() {
         let path = crate::paths::app_data_dir()
             .join("models")
-            .join("multilingual_emotion_tokenizer.json");
+            .join("thymos_tokenizer.json");
         if path.exists() {
             let tok = tokenizers::Tokenizer::from_file(&path).expect("Failed to load tokenizer");
             let encoding = tok
