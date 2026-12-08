@@ -30,6 +30,31 @@ export interface JobLogEntry {
   detail?: string | null;
 }
 
+export interface EffectSegment {
+  start: number;
+  end: number;
+  emotion: string;
+  score: number;
+}
+
+export interface EffectEntry {
+  id?: string | null;
+  kind: "sfx" | "vfx" | "builtin" | string;
+  name: string;
+  start: number;
+  end: number;
+  duration: number;
+  source: string;
+  channels?: string | null;
+}
+
+export interface JobEffects {
+  job: RenderJob;
+  segments: EffectSegment[];
+  effects: EffectEntry[];
+  diagnosis: string[];
+}
+
 interface ProgressPayload {
   stage: string;
   label: string;
@@ -95,6 +120,9 @@ export const useQueueStore = defineStore("queue", () => {
     await loadJobs();
   };
 
+  const fetchEffects = async (jobId: string) =>
+    invoke<JobEffects>("get_job_effects", { jobId });
+
   const startListening = async () => {
     if (unlisten) return;
     unlisten = await listen<ProgressPayload>("clip-progress", (event) => {
@@ -147,6 +175,7 @@ export const useQueueStore = defineStore("queue", () => {
     cancelJob,
     retryJob,
     clearFinished,
+    fetchEffects,
     startListening,
     stopListening,
   };

@@ -133,6 +133,63 @@ pub fn save(kind: AssetKind, effects: &[VideoEffect]) -> Result<(), CliptzyError
     })
 }
 
+/// Upsert satu aset tanpa menulis ulang seluruh katalog (anti race antar-job).
+pub fn upsert(effect: &VideoEffect, kind: AssetKind) -> Result<(), CliptzyError> {
+    let id = effect
+        .id
+        .clone()
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let path = effect.resolve_path();
+    crate::db::with(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO assets(id,kind,name,file_path,key_color,description,tags_json,source,
+                duration_sec,size_bytes,enabled,created_at,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, name=excluded.name,
+                file_path=excluded.file_path, key_color=excluded.key_color,
+                description=excluded.description, tags_json=excluded.tags_json,
+                source=excluded.source, duration_sec=excluded.duration_sec,
+                size_bytes=excluded.size_bytes, enabled=excluded.enabled,
+                updated_at=excluded.updated_at",
+            params![
+                id,
+                kind_str(kind),
+                effect.name,
+                path.to_string_lossy().to_string(),
+                effect.key_color,
+                effect.description,
+                serde_json::to_string(&effect.tags)?,
+                effect.source,
+                effect.duration_sec.or_else(|| probe_duration(&path)),
+                std::fs::metadata(&path).ok().map(|m| m.len() as i64),
+                effect.enabled as i64,
+                crate::db::now_millis(),
+                crate::db::now_millis(),
+            ],
+        )?;
+        tx.execute("DELETE FROM asset_emotions WHERE asset_id=?1", params![id])?;
+        for emotion in &effect.emotions {
+            tx.execute(
+                "INSERT OR IGNORE INTO asset_emotions(asset_id, emotion) VALUES(?1,?2)",
+                params![id, emotion],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    })
+}
+
+pub fn set_enabled(id: &str, enabled: bool) -> Result<(), CliptzyError> {
+    crate::db::with(|conn| {
+        conn.execute(
+            "UPDATE assets SET enabled=?1, updated_at=?2 WHERE id=?3",
+            params![enabled as i64, crate::db::now_millis(), id],
+        )?;
+        Ok(())
+    })
+}
+
 /// Query cepat untuk fitur on-demand SFX: cari aset aktif dengan emosi &
 /// durasi yang pas. Dipakai oleh arbitre/rencana SFX otomatis.
 pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<VideoEffect> {

@@ -756,3 +756,13 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   3. Toggle B-Roll men-gate strategi crop: mode Split B-Roll jatuh ke crop default bila `use_broll = false` (`clip/crop.rs`).
   4. **UI Inspector (Studio)**: kartu AI Processing dipecah menjadi grup berlabel — **Transkripsi** (Whisper AI), **Efek Suara (SFX)** (Efek Suara Otomatis, Unduh SFX Otomatis, Maks. Unduhan per Klip), **Efek Video (VFX)** (VFX Meme), **B-Roll** (Aset B-Roll + peringatan bila mode Split B-Roll tapi nonaktif), **Efek Kamera (FFmpeg)** (Efek Kamera Bawaan), **Analisis Emosi** (Visual, Audio Event, Voice Tone, Text Sentiment). Label Settings → AI & Automasi diselaraskan dan diberi toggle SFX/B-Roll yang sama.
 - **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅.
+
+### 4.59. Inspektor Efek Per Job di Library
+
+- **Problem**: Job ke-2 dari satu render tidak bersuara SFX, tetapi tidak ada cara melihat efek apa yang terjadwal per segmen (keputusan efek hanya tercatat di log global yang samar).
+- **Solusi**:
+  1. **Instrumentasi**: fase subtitle mencatat efek terpilih (`stage=effect`) dan yang dilewati (`stage=effect-skip`, termasuk toggle nonaktif) ke `job_logs` lewat `emit_progress` ber-`job_id`; file efek yang hilang saat burn juga tercatat dengan cara yang sama.
+  2. **Command `get_job_effects`**: mengembalikan job + segmen emosi + daftar efek (SFX/VFX/builtin, termasuk kanal audio SFX via ffprobe) + diagnosis bahasa manusia, dari `render_jobs` + cache emosi SQLite.
+  3. **Dialog Inspektor Efek** di Library (`RenderQueue.vue`): tombol **Efek** per baris membuka overlay berisi chips ringkasan, panel diagnosis, filter Semua/SFX/VFX/FX, mini timeline bar per emosi, tabel Waktu|Emosi|Skor|SFX|VFX|FX (dengan tombol preview SFX), dan **Salin Ringkasan**.
+  4. **Perbaikan terkait**: `adelay` kini satu nilai delay (aman untuk MP3 mono); upsert katalog satu-baris (`catalog::upsert`/`set_enabled`) menggantikan load-modify-save pada jalur fetch on-demand (anti race antar-job konkuren).
+- **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅.

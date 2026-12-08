@@ -448,25 +448,24 @@ pub async fn fetch_sfx_for_emotion(
     // Pakai ulang SFX yang pernah diunduh tapi tidak muat untuk jendela sebelumnya:
     // bila sekarang durasinya pas, cukup aktifkan kembali tanpa unduh ulang.
     {
-        let mut existing = catalog::load_sfx();
-        let reusable_pos = existing.iter().position(|e| {
+        let existing = catalog::load_sfx();
+        let reusable = existing.iter().find(|e| {
             e.emotions.iter().any(|emo| emo.eq_ignore_ascii_case(&emotion_lower))
                 && e.resolve_path().exists()
                 && e.duration() <= max_duration + 0.25
         });
-        if let Some(pos) = reusable_pos {
-            let reused_id = existing[pos].id.clone().unwrap_or_default();
-            let reused_name = existing[pos].name.clone();
-            existing[pos].enabled = true;
+        if let Some(entry) = reusable {
+            let reused_id = entry.id.clone().unwrap_or_default();
+            let reused_name = entry.name.clone();
             let payload = serde_json::json!({
-                "id": reused_id,
+                "id": reused_id.clone(),
                 "title": reused_name,
                 "emotion": emotion_lower,
                 "max_duration": max_duration,
                 "reused": true,
             })
             .to_string();
-            catalog::save(AssetKind::Sfx, &existing)?;
+            catalog::set_enabled(&reused_id, true)?;
             queue_insert(
                 &format!("myinstants:{}", reused_id),
                 keyword,
@@ -514,10 +513,7 @@ pub async fn fetch_sfx_for_emotion(
                 let duration = entry.duration_sec.unwrap_or(f64::MAX);
                 if duration <= max_duration + 0.25 {
                     entry.enabled = true;
-                    let mut catalog_entries = catalog::load_sfx();
-                    catalog_entries.retain(|e| e.id.as_deref() != Some(item.id.as_str()));
-                    catalog_entries.push(entry);
-                    catalog::save(AssetKind::Sfx, &catalog_entries)?;
+                    catalog::upsert(&entry, AssetKind::Sfx)?;
                     queue_insert(&queue_id, keyword, "done", &payload);
                     log::info!(
                         "SFX on-demand tersimpan: '{}' ({:.2}s, batas {:.2}s)",
@@ -528,10 +524,7 @@ pub async fn fetch_sfx_for_emotion(
                 // Terlalu panjang untuk klip ini: tetap disimpan (nonaktif) —
                 // bisa dipakai ulang nanti untuk jendela yang lebih panjang.
                 entry.enabled = false;
-                let mut catalog_entries = catalog::load_sfx();
-                catalog_entries.retain(|e| e.id.as_deref() != Some(item.id.as_str()));
-                catalog_entries.push(entry);
-                catalog::save(AssetKind::Sfx, &catalog_entries)?;
+                catalog::upsert(&entry, AssetKind::Sfx)?;
                 let stored_payload = serde_json::json!({
                     "id": item.id, "title": item.title, "mp3": item.mp3,
                     "emotion": emotion_lower, "max_duration": max_duration,

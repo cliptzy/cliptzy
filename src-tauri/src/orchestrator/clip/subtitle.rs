@@ -91,6 +91,42 @@ impl ClipVideoUseCase {
         }
 
         // SFX (audio) dan VFX (video) kini bisa dimatikan terpisah.
+        // Setiap efek yang dipilih/dilewati dicatat ke log job (stage effect/effect-skip)
+        // agar bisa diinspeksi pengguna di halaman Library.
+        for effect in &scheduled_effects {
+            let is_audio = effect.effect.is_audio();
+            let keep = if is_audio {
+                self.ctx.config.ai.use_sfx
+            } else {
+                self.ctx.config.ai.use_add_meme
+            };
+            let kind_label = if is_audio { "SFX" } else { "VFX" };
+            emit_progress(
+                &self.ctx.app_handle,
+                self.ctx.job_id.as_deref(),
+                &ProgressEvent {
+                    stage: if keep { "effect" } else { "effect-skip" }.into(),
+                    label: if keep {
+                        format!(
+                            "{} terpilih: {} @{}s ({:.1}s)",
+                            kind_label,
+                            effect.effect.name,
+                            effect.start_time,
+                            effect.end_time - effect.start_time
+                        )
+                    } else {
+                        format!(
+                            "{} dilewati (toggle nonaktif): {}",
+                            kind_label, effect.effect.name
+                        )
+                    },
+                    current: 70,
+                    total: 100,
+                    detail: Some(format!("durasi {:.1}s", effect.end_time - effect.start_time)),
+                },
+            );
+        }
+
         let effective_scheduled_effects: Vec<_> = scheduled_effects
             .into_iter()
             .filter(|effect| {
@@ -101,6 +137,23 @@ impl ClipVideoUseCase {
                 }
             })
             .collect();
+
+        if !self.ctx.config.ai.use_builtin_fx && !scheduled_builtin_effects.is_empty() {
+            emit_progress(
+                &self.ctx.app_handle,
+                self.ctx.job_id.as_deref(),
+                &ProgressEvent {
+                    stage: "effect-skip".into(),
+                    label: format!(
+                        "Efek kamera bawaan dilewati (toggle nonaktif): {} efek",
+                        scheduled_builtin_effects.len()
+                    ),
+                    current: 70,
+                    total: 100,
+                    detail: None,
+                },
+            );
+        }
 
         let effective_builtin_effects = if self.ctx.config.ai.use_builtin_fx {
             scheduled_builtin_effects

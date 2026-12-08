@@ -37,24 +37,39 @@ pub async fn burn_video_effects(
     }
 
     // 1. Resolve and validate scheduled effects to ensure assets exist on disk
-    let valid_effects: Vec<(&crate::processing::effects::ScheduledEffect, std::path::PathBuf)> =
-        config
-            .scheduled_effects
-            .iter()
-            .filter_map(|effect| {
-                let vfx_path = effect.effect.resolve_path();
-                if vfx_path.exists() {
-                    Some((effect, vfx_path))
-                } else {
-                    log::warn!(
-                        "Video effect asset not found at {:?}, skipping effect '{}'",
-                        vfx_path,
-                        effect.effect.name
-                    );
-                    None
-                }
-            })
-            .collect();
+    let mut valid_effects: Vec<(
+        &crate::processing::effects::ScheduledEffect,
+        std::path::PathBuf,
+    )> = Vec::new();
+    for effect in &config.scheduled_effects {
+        let vfx_path = effect.effect.resolve_path();
+        if vfx_path.exists() {
+            valid_effects.push((effect, vfx_path));
+        } else {
+            log::warn!(
+                "Video effect asset not found at {:?}, skipping effect '{}'",
+                vfx_path,
+                effect.effect.name
+            );
+            // Tercatat juga di log job agar terlihat di Library.
+            if let Some((handle, _)) = &progress_info {
+                crate::orchestrator::pipeline::emit_progress(
+                    handle,
+                    config.job_id.as_deref(),
+                    &crate::orchestrator::pipeline::ProgressEvent {
+                        stage: "effect-skip".into(),
+                        label: format!(
+                            "File efek tidak ditemukan: {} ({:?})",
+                            effect.effect.name, vfx_path
+                        ),
+                        current: 75,
+                        total: 100,
+                        detail: None,
+                    },
+                );
+            }
+        }
+    }
 
     let mut delayed_audio_pads = Vec::new();
     // SFX (MP3) tidak bisa masuk jalur chromakey/overlay video.

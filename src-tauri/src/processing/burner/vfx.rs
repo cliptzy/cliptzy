@@ -45,7 +45,7 @@ pub fn apply_vfx(
     let a_delayed = format!("a_vfx_delayed_{}", input_idx);
     let start_ms = (start_time * 1000.0).round() as u64;
     let adelay = FilterNode::new("adelay")
-        .param("delays", &format!("{}|{}", start_ms, start_ms))
+        .param("delays", &format!("{}", start_ms))
         .inputs(&[a_input.as_str()])
         .outputs(&[a_delayed.as_str()]);
 
@@ -77,7 +77,7 @@ pub fn apply_sfx_audio(
     graph.add_node(atrim);
 
     let adelay = FilterNode::new("adelay")
-        .param("delays", &format!("{}|{}", start_ms, start_ms))
+        .param("delays", &format!("{}", start_ms))
         .inputs(&[trim_output.as_str()])
         .outputs(&[output.as_str()]);
 

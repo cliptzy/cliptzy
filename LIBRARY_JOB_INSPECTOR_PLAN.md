@@ -98,4 +98,5 @@ Sumber data:
 
 ## 4. Status saat ini
 - ✅ Analisis penyebab selesai (5 hipotesis terurut dari kode).
-- ⛔ **Belum ada implementasi** — dokumen ini satu-satunya artifact baru.
+- ✅ **Implementasi selesai** (P0–P3 + ide filter/mini-timeline/preview/kanal). Instrumentasi log efek, command `get_job_effects`, dialog inspektor, perbaikan mono `adelay` dan upsert anti-race.
+- ✅ `cargo test --lib` 18/18, `bun run build` sukses. Detail di `AGENTS.md` §4.59.
