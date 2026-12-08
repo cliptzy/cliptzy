@@ -63,6 +63,11 @@ Thumbs.db
 # Application Data & Runtime
 # =========================
 output/
+assets/sfx/
+assets/sfx.json
+assets/video_effects/
+assets/video_effects.json
+assets/broll/
 bin/
 cache/
 config.json
