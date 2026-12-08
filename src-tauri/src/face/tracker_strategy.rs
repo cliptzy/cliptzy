@@ -13,6 +13,7 @@ pub fn track_faces_in_frames(
     interval_sec: f32,
     detector: &mut FaceDetectorWrapper,
     app_handle: Option<&tauri::AppHandle>,
+    job_id: Option<&str>,
     cancel_token: &CancellationToken,
     visual_analyzer: Option<&crate::analysis::visual::VisualEmotionAnalyzer>,
 ) -> Result<
@@ -51,6 +52,7 @@ pub fn track_faces_in_frames(
                 let pct = (i as f32 / total_frames as f32) * 100.0;
                 emit_progress(
                     app,
+                    job_id,
                     &ProgressEvent {
                         stage: "tracking".into(),
                         label: format!("Melacak titik wajah: frame {}/{}", i + 1, total_frames),

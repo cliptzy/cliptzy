@@ -156,15 +156,14 @@ pub async fn clean_output_folder() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn cancel_processing(state: tauri::State<'_, crate::AppState>) -> Result<(), String> {
+    // Batalkan semua job antrean + token legacy. Tidak ada lagi taskkill global:
+    // tiap job membunuh child prosesnya sendiri saat token-nya dibatalkan.
+    state.queue.cancel_all().await;
     let mut token_guard = state.cancel_token.lock().await;
     if let Some(token) = token_guard.take() {
         token.cancel();
-
-        // Force kill any ffmpeg/yt-dlp to interrupt rust_ffmpeg processes
-        crate::utils::kill_processes(&["ffmpeg", "yt-dlp"]);
-
-        log::info!("Proses dihentikan oleh user (CancellationToken trigger & aggressive kill)");
     }
+    log::info!("Semua proses yang berjalan dibatalkan oleh user");
     Ok(())
 }
 

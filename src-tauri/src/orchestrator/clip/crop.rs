@@ -16,7 +16,7 @@ impl ClipVideoUseCase {
     ) -> Result<PathBuf, CliptzyError> {
         if payload.crop_mode == "none" {
             emit_progress(
-                &self.ctx.app_handle,
+                &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                 &ProgressEvent {
                     stage: "crop".into(),
                     label: "Mempertahankan resolusi asli (tanpa crop)...".into(),
@@ -33,7 +33,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "crop".into(),
                 label: "Memotong & menyesuaikan rasio video...".into(),
@@ -56,6 +56,7 @@ impl ClipVideoUseCase {
 
         let cropper = create_crop_strategy(&payload.crop_mode);
         let handle_clone = self.ctx.app_handle.clone();
+        let job_id_clone = self.ctx.job_id.clone();
 
         let crop_cmd = cropper
             .build_command(
@@ -74,6 +75,7 @@ impl ClipVideoUseCase {
                         }
                         emit_progress(
                             &handle_clone,
+                            job_id_clone.as_deref(),
                             &ProgressEvent {
                                 stage: "crop".into(),
                                 label: format!(
@@ -95,17 +97,35 @@ impl ClipVideoUseCase {
             message: format!("Spawn failed: {}", e),
         })?;
 
-        tokio::select! {
-            status = crop_process.wait() => {
-                status.map_err(|e| CliptzyError::FFmpeg {
-                    code: -1,
-                    message: format!("Crop failed: {}", e),
-                })?;
+        // Polling try_wait agar cancel hanya membunuh proses crop milik job ini
+        // (FFmpegProcess::wait mengonsumsi self sehingga tidak bisa dipakai di select!).
+        loop {
+            if self.ctx.cancel_token.is_cancelled() {
+                log::warn!("Membatalkan proses crop untuk job ini saja...");
+                let _ = crop_process.kill().await;
+                return Err(CliptzyError::Config(
+                    "Proses crop dibatalkan oleh pengguna".into(),
+                ));
             }
-            _ = self.ctx.cancel_token.cancelled() => {
-                log::warn!("Membatalkan proses crop...");
-                crate::utils::kill_processes(&["ffmpeg", "yt-dlp"]);
-                return Err(CliptzyError::Config("Proses crop dibatalkan oleh pengguna".into()));
+            match crop_process.try_wait() {
+                Ok(Some(status)) => {
+                    if !status.success() {
+                        return Err(CliptzyError::FFmpeg {
+                            code: status.code().unwrap_or(-1),
+                            message: format!("Crop failed: {}", status),
+                        });
+                    }
+                    break;
+                }
+                Ok(None) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                Err(e) => {
+                    return Err(CliptzyError::FFmpeg {
+                        code: -1,
+                        message: format!("Crop failed: {}", e),
+                    });
+                }
             }
         }
 
@@ -127,7 +147,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "crop".into(),
                 label: "Menganalisa wajah (AI Tracking)...".into(),
@@ -169,6 +189,7 @@ impl ClipVideoUseCase {
                 1.0,
                 tracking_mode,
                 Some(self.ctx.app_handle.clone()),
+                self.ctx.job_id.clone(),
                 self.ctx.cancel_token.clone(),
                 None,
             )
@@ -193,6 +214,7 @@ impl ClipVideoUseCase {
                 1.0,
                 tracking_mode,
                 Some(self.ctx.app_handle.clone()),
+                self.ctx.job_id.clone(),
                 self.ctx.cancel_token.clone(),
                 None,
             )

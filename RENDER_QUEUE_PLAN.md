@@ -187,4 +187,5 @@ CREATE INDEX IF NOT EXISTS idx_job_logs ON job_logs(job_id, id);
 
 ## 9. Status saat ini
 - ✅ Analisis alur render, progress, cancel, dan Library selesai.
-- ⛔ **Belum ada implementasi** — dokumen ini satu-satunya artifact baru.
+- ✅ **Implementasi selesai** (T1–T5). Queue backend + progres ber-tag job + log per job + UI antrean di Library.
+- ✅ `cargo test --lib` 18/18, `bun run build` sukses, `bun tauri dev` membuktikan skema DB v2. ⚠️ Uji konkurensi 2 klip nyata di GUI masih perlu dilakukan pengguna. Detail di `AGENTS.md` §4.57.

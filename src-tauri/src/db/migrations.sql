@@ -63,3 +63,34 @@ CREATE TABLE IF NOT EXISTS download_queue (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_queue_status ON download_queue(status);
+
+CREATE TABLE IF NOT EXISTS render_jobs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  video_id TEXT NOT NULL,
+  segment_index INTEGER,
+  title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  progress REAL NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL DEFAULT '',
+  label TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  output_path TEXT,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  finished_at INTEGER,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_render_jobs_status ON render_jobs(status, created_at);
+
+CREATE TABLE IF NOT EXISTS job_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL REFERENCES render_jobs(id) ON DELETE CASCADE,
+  ts INTEGER NOT NULL,
+  stage TEXT NOT NULL DEFAULT '',
+  level TEXT NOT NULL DEFAULT 'info',
+  message TEXT NOT NULL,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_job_logs ON job_logs(job_id, id);

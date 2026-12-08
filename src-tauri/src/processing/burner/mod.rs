@@ -19,6 +19,7 @@ pub struct VideoBurnerConfig {
     pub watermark_position: String,
     pub hw_accel: crate::processing::ffmpeg::hwaccel::HwAccel,
     pub debug_ass_path: Option<String>,
+    pub job_id: Option<String>,
 }
 
 pub async fn burn_video_effects(
@@ -198,6 +199,7 @@ pub async fn burn_video_effects(
 
     if let Some((app_handle, total_duration)) = progress_info {
         let handle_clone = app_handle.clone();
+        let job_id_clone = config.job_id.clone();
         builder = builder.on_progress(move |prog| {
             if let Some(time) = prog.time {
                 let current_sec = time.as_secs_f64();
@@ -208,6 +210,7 @@ pub async fn burn_video_effects(
                     }
                     crate::orchestrator::pipeline::emit_progress(
                         &handle_clone,
+                        job_id_clone.as_deref(),
                         &crate::orchestrator::pipeline::ProgressEvent {
                             stage: "subtitle".into(),
                             label: format!(

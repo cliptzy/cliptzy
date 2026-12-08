@@ -734,3 +734,15 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   3. `install_panic_hook()`: panic ditulis via `log::error!` (`PANIC di file:line:col: payload` + backtrace) sekaligus `eprintln!` untuk terminal dev.
   4. UI: pemilih level (Error/Warning/Info/Debug/Trace) dan tombol **Buka Folder Log** di tab Settings → Database (`open_logs_folder`).
 - **Verifikasi**: `cargo check` ✅, `bun run build` ✅.
+
+### 4.57. Antrean Rendering (Render Queue) + Log Per Job
+
+- **Problem**: Render sekuensial dari frontend, progres satu slot global tanpa job id, cancel token global yang saling menimpa, `taskkill` ffmpeg selevel OS, dan tidak ada log per job.
+- **Solusi**:
+  1. Skema v2: tabel `render_jobs` + `job_logs`; config baru `render_concurrency` (default 2).
+  2. [`src-tauri/src/queue/mod.rs`](file:///C:/cliptzy/src-tauri/src/queue/mod.rs): `QueueManager` (semaphore + token per job). `enqueue_clip`/`enqueue_compilation` membuat baris job, menjalankan use case lama di task terpisah dengan forwarder progres dari broadcast channel; status akhir ditulis ke DB dan history per video tetap diupdate.
+  3. `ProgressEvent` kini dapat di-stamp `job_id` oleh `emit_progress(handle, job_id, event)` yang sekaligus menulis progres + log ke DB (throttled). `PipelineContext.job_id` diteruskan ke fase clip, downloader, face tracker, dan burner.
+  4. Cancel per job: `cancel_render_job` hanya membatalkan token job itu; jalur cancel crop membunuh hanya child FFmpeg miliknya via `try_wait` polling + `kill()` (tanpa `taskkill` global). `cancel_processing` kini membatalkan semua token antrean.
+  5. Duplikat aktif `(video_id, segment_index)` ditolak saat enqueue. Perbaikan bug `mode` yang hilang di payload history.
+  6. **Frontend**: tombol Mulai Rendering kini enqueue semua segmen terpilih lalu langsung membuka Library. Seksi **Antrean Render** di Library (`RenderQueue.vue` + store `queue.ts`) menampilkan progres, tombol Batal/Ulangi, dan dropdown log per job (dari `job_logs`, live-append dari event). `GlobalStatusBar` mengabaikan event ber-`job_id`.
+- **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅, `bun tauri dev` ✅ (DB terverifikasi `user_version=2`, tabel `render_jobs`/`job_logs` ada). Uji konkurensi 2 klip nyata masih perlu dilakukan pengguna di GUI.

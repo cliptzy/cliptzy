@@ -21,7 +21,7 @@ impl ClipVideoUseCase {
         total_duration: f64,
     ) -> Result<PathBuf, CliptzyError> {
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "subtitle".into(),
                 label: "Menambahkan efek visual/teks ke video...".into(),
@@ -43,7 +43,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "subtitle".into(),
                 label: "Mempersiapkan proses rendering efek...".into(),
@@ -146,6 +146,7 @@ impl ClipVideoUseCase {
             watermark_position: self.ctx.config.watermark_position.clone(),
             hw_accel: hw_accel.clone(),
             debug_ass_path,
+            job_id: self.ctx.job_id.clone(),
         };
         crate::processing::burner::burn_video_effects(
             current_video,
@@ -200,7 +201,7 @@ impl ClipVideoUseCase {
         if ass_path.exists() {
             log::info!("Menggunakan subtitle ASS dari cache: {:?}", ass_path);
             emit_progress(
-                &self.ctx.app_handle,
+                &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                 &ProgressEvent {
                     stage: "subtitle".into(),
                     label: "Menggunakan subtitle dari cache...".into(),
@@ -211,7 +212,7 @@ impl ClipVideoUseCase {
             );
         } else {
             emit_progress(
-                &self.ctx.app_handle,
+                &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                 &ProgressEvent {
                     stage: "subtitle".into(),
                     label: "Menyusun format Subtitle (ASS)...".into(),
@@ -282,7 +283,7 @@ impl ClipVideoUseCase {
                     transcript_cache_path
                 );
                 emit_progress(
-                    &self.ctx.app_handle,
+                    &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                     &ProgressEvent {
                         stage: "subtitle".into(),
                         label: "Menggunakan transkripsi dari cache...".into(),
@@ -296,7 +297,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "subtitle".into(),
                 label: "Mengekstrak audio untuk AI Transcription...".into(),
@@ -324,7 +325,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "subtitle".into(),
                 label: "Menyiapkan AI Whisper...".into(),
@@ -338,7 +339,7 @@ impl ClipVideoUseCase {
         let transcriber = crate::transcription::whisper::WhisperTranscriber::new(&model_path)?;
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "subtitle".into(),
                 label: "Menjalankan Transkripsi Teks (Whisper)...".into(),

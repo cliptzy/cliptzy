@@ -177,6 +177,7 @@ impl EmotionAnalyzer for VisualEmotionAnalyzer {
             1.0,                // 1 fps
             "fast".to_string(), // mode fast cukup untuk emotion detection
             None,               // app_handle tidak diperlukan karena progress channel berbeda
+            None,               // job_id: analisis mandiri tanpa antrean
             cancel.clone(),
             Some(self),
         )

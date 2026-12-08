@@ -40,7 +40,7 @@ pub async fn analyze_emotions(
     let app_handle = app.clone();
     tokio::spawn(async move {
         while let Ok(event) = progress_rx.recv().await {
-            let _ = crate::orchestrator::pipeline::emit_progress(&app_handle, &event);
+            let _ = crate::orchestrator::pipeline::emit_progress(&app_handle, None, &event);
         }
     });
 

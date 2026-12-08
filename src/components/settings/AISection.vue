@@ -187,6 +187,10 @@
  <div class="flex flex-col pr-2"><span class="text-sm font-bold">Maks. SFX Otomatis / Klip</span><span class="text-[10px] text-secondary">Batas unduhan baru per klip</span></div>
  <input v-model.number="settings.config.ai.max_auto_sfx_per_clip" type="number" min="0" max="10" class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
  </label>
+ <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
+ <div class="flex flex-col pr-2"><span class="text-sm font-bold">Konkurensi Rendering</span><span class="text-[10px] text-secondary">Jumlah klip yang dirender bersamaan</span></div>
+ <input v-model.number="settings.config.render_concurrency" type="number" min="1" max="6" class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
+ </label>
  </div>
  </div>
 

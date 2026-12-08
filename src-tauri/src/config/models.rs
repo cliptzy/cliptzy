@@ -121,6 +121,8 @@ pub struct AppConfig {
     pub broll_dir: String,
     pub sfx_dir: String,
     pub vfx_dir: String,
+    /// Jumlah render yang boleh berjalan bersamaan (antrean clipping).
+    pub render_concurrency: u32,
 
     pub emotion: EmotionConfig,
     pub upload_interval: f64,

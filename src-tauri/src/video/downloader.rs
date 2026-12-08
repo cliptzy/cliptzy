@@ -51,6 +51,7 @@ pub async fn download_segment(
     cookies_path: Option<String>,
     ytdlp_bin: &Path,
     progress: Option<&tauri::AppHandle>,
+    job_id: Option<String>,
     cancel_token: CancellationToken,
 ) -> Result<(), CliptzyError> {
     let app_dir = crate::paths::app_data_dir();
@@ -85,6 +86,7 @@ pub async fn download_segment(
     if let Some(handle) = progress {
         emit_progress(
             handle,
+            job_id.as_deref(),
             &ProgressEvent {
                 stage: "download".into(),
                 label: format!("Downloading segment {}-{}", start, end),
@@ -104,6 +106,8 @@ pub async fn download_segment(
 
     let handle_clone1 = progress.cloned();
     let handle_clone2 = progress.cloned();
+    let job_id_clone1 = job_id.clone();
+    let job_id_clone2 = job_id.clone();
 
     let total_duration = end - start;
 
@@ -118,6 +122,7 @@ pub async fn download_segment(
                     }
                     emit_progress(
                         h,
+                        job_id_clone1.as_deref(),
                         &ProgressEvent {
                             stage: "download".into(),
                             label: detail_str,
@@ -146,6 +151,7 @@ pub async fn download_segment(
                 if let Some(h) = &handle_clone2 {
                     emit_progress(
                         h,
+                        job_id_clone2.as_deref(),
                         &ProgressEvent {
                             stage: "download".into(),
                             label: format!("Mendownload & Memotong Video ({:.1}%)", pct),
@@ -168,7 +174,7 @@ pub async fn download_segment(
             let status = status.map_err(|e| CliptzyError::Download(e.to_string()))?;
             if status.success() {
                 if let Some(handle) = progress {
-                    emit_progress(handle, &ProgressEvent {
+                    emit_progress(handle, job_id.as_deref(), &ProgressEvent {
                         stage: "download".into(),
                         label: "Download complete".into(),
                         current: 100,

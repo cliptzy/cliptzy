@@ -7,6 +7,7 @@ export interface ProgressEvent {
   current: number;
   total: number;
   detail?: string;
+  jobId?: string;
 }
 
 export interface Toast {

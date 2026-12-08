@@ -12,7 +12,7 @@ impl ClipVideoUseCase {
         final_video: &Path,
     ) -> Result<(), CliptzyError> {
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "stack".into(),
                 label: "Menambahkan intro/outro jika ada...".into(),
@@ -47,7 +47,7 @@ impl ClipVideoUseCase {
         thumb_path: &Path,
     ) -> Result<(), CliptzyError> {
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "thumbnail".into(),
                 label: "Membuat thumbnail...".into(),

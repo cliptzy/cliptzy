@@ -104,6 +104,7 @@ export interface AppConfig {
   broll_dir: string;
   sfx_dir: string;
   vfx_dir: string;
+  render_concurrency: number;
 
   upload_interval: number;
   hw_accel: string;
@@ -152,6 +153,7 @@ const defaultSettings: AppConfig = {
   broll_dir: "assets/broll",
   sfx_dir: "assets/sfx",
   vfx_dir: "assets/video_effects",
+  render_concurrency: 2,
 
   upload_interval: 0.0,
   hw_accel: "cpu",

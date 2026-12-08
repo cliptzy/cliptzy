@@ -206,6 +206,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useRouter } from "vue-router";
 import { useVideoStore } from "../../stores/video";
 import { useAppStore } from "../../stores/app";
 import { useSettingsStore } from "../../stores/settings";
@@ -242,6 +243,7 @@ import IconListVideo from "~icons/lucide/list-video";
 import IconWand2 from "~icons/lucide/wand-2";
 import IconLoader from "~icons/lucide/loader-2";
 
+const router = useRouter();
 const videoStore = useVideoStore();
 const timelineTrack = ref<HTMLElement | null>(null);
 const isRendering = ref(false);
@@ -304,40 +306,27 @@ const handleRender = async () => {
         if (!videoStore.compilationData || videoStore.selectedRestreamers.length === 0) return;
         isRendering.value = true;
         const appStore = useAppStore();
-        appStore.setProgress({
-            stage: "COMPILATION",
-            label: "Memulai rendering kompilasi...",
-            current: 1,
-            total: 100,
-        });
         try {
             const payload = {
-                videoId: videoStore.metadata?.video_id || "",
-                mainAudioPath: videoStore.compilationData.main_audio_16k_path,
-                restreamerUrls: videoStore.selectedRestreamers,
+                video_id: videoStore.metadata?.video_id || "",
+                main_audio_path: videoStore.compilationData.main_audio_16k_path,
+                restreamer_urls: videoStore.selectedRestreamers,
                 moments: videoStore.compilationData.epic_moments,
-                outputFilename: "kompilasi_reaksi_final.mp4"
+                output_filename: "kompilasi_reaksi_final.mp4",
             };
-            console.log("Invoking execute_compilation", payload);
-            await invoke("execute_compilation", payload);
+            await invoke("enqueue_compilation_job", { payload });
             appStore.addToast({
                 type: "success",
-                title: "Kompilasi Selesai",
-                message: "Video kompilasi berhasil dirender.",
+                title: "Kompilasi Masuk Antrean",
+                message: "Pantau progres di halaman Library.",
             });
+            await router.push("/library");
         } catch (err: any) {
             const message = typeof err === "string" ? err : (err?.message || String(err));
-            console.error("Compilation failed", message);
-            appStore.setProgress({
-                stage: "COMPILATION",
-                label: `Gagal: ${message}`,
-                current: 100,
-                total: 100,
-            });
-            appStore.isProcessing = false;
+            console.error("Enqueue compilation failed", message);
             appStore.addToast({
                 type: "error",
-                title: "Kompilasi Gagal",
+                title: "Gagal Memasukkan Antrean",
                 message,
                 duration: 8000,
             });
@@ -366,22 +355,22 @@ const handleRender = async () => {
 
     isRendering.value = true;
     try {
-        for (const seg of segmentsToProcess) {
+        const metadata = videoStore.metadata;
+        const payloads = segmentsToProcess.map((seg: any) => {
             let originalIndex = -1;
-            if (videoStore.metadata.segments) {
-                originalIndex = videoStore.metadata.segments.indexOf(seg);
+            if (metadata.segments) {
+                originalIndex = metadata.segments.indexOf(seg);
             }
-            if (originalIndex === -1 && videoStore.metadata.ai_segments) {
-                originalIndex = videoStore.metadata.ai_segments.indexOf(seg);
+            if (originalIndex === -1 && metadata.ai_segments) {
+                originalIndex = metadata.ai_segments.indexOf(seg);
                 if (originalIndex !== -1) {
-                    originalIndex += videoStore.metadata.segments?.length || 0;
+                    originalIndex += metadata.segments?.length || 0;
                 }
             }
-
-            const payload = {
+            return {
                 url: videoStore.currentUrl,
-                video_id: videoStore.metadata.video_id,
-                title: videoStore.metadata.title || "video",
+                video_id: metadata.video_id,
+                title: metadata.title || "video",
                 start: seg.start,
                 end: seg.end,
                 crop_mode: settingsStore.config.crop_mode,
@@ -389,15 +378,21 @@ const handleRender = async () => {
                 cookies_path: settingsStore.config.browser || null,
                 segment_index: originalIndex !== -1 ? originalIndex + 1 : 1,
             };
+        });
 
-            console.log("Invoking clip_video for segment", payload);
-            await invoke("clip_video", { payload });
-        }
-    } catch (err: any) {
-        console.error("Render failed", err);
+        await invoke("enqueue_clips", { payloads });
         const appStore = useAppStore();
         appStore.addToast({
-            title: "Render Gagal",
+            title: "Masuk Antrean",
+            message: `${payloads.length} segmen dimasukkan ke antrean render.`,
+            type: "success",
+        });
+        await router.push("/library");
+    } catch (err: any) {
+        console.error("Enqueue render failed", err);
+        const appStore = useAppStore();
+        appStore.addToast({
+            title: "Gagal Memasukkan Antrean",
             message: err.toString(),
             type: "error",
         });

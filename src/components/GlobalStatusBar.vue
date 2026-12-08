@@ -54,6 +54,8 @@ const cancelProcessing = async () => {
 onMounted(async () => {
   try {
     unlisten = await listen<ProgressEvent>('clip-progress', (event) => {
+      // Event ber-jobId ditangani halaman Library (antrean render).
+      if ((event.payload as ProgressEvent & { jobId?: string }).jobId) return;
       appStore.setProgress(event.payload);
     });
   } catch (err) {

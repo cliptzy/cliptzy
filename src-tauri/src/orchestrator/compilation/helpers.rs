@@ -8,7 +8,7 @@ pub(crate) fn emit_stage(
     total: u32,
 ) {
     emit_progress(
-        &ctx.app_handle,
+        &ctx.app_handle, ctx.job_id.as_deref(),
         &ProgressEvent {
             stage: stage.into(),
             label: label.into(),

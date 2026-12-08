@@ -52,7 +52,7 @@ impl ClipVideoUseCase {
         let audio_wav_path = self.ctx.job_dir.join(format!("audio_16k_{}.wav", idx));
         if !audio_wav_path.exists() {
             emit_progress(
-                &self.ctx.app_handle,
+                &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                 &ProgressEvent {
                     stage: "analyze".into(),
                     label: "Mengekstrak audio 16kHz untuk analisis AI...".into(),
@@ -105,7 +105,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "analyze".into(),
                 label: "Menjalankan Multi-Modal Emotion Fusion (Visual, Voice, Audio, Text)...".into(),

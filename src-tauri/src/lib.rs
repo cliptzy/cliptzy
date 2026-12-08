@@ -13,6 +13,7 @@ pub mod face;
 pub mod monitor;
 pub mod orchestrator;
 pub mod paths;
+pub mod queue;
 pub mod processing;
 pub mod supabase;
 pub mod system;
@@ -75,6 +76,7 @@ fn install_panic_hook() {
 pub struct AppState {
     pub cancel_token: Mutex<Option<CancellationToken>>,
     pub update_state: update::UpdateStateStore,
+    pub queue: Arc<queue::QueueManager>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -148,6 +150,11 @@ pub fn run() {
         .manage(AppState {
             cancel_token: Mutex::new(None),
             update_state: update::UpdateStateStore::new(),
+            queue: Arc::new(queue::QueueManager::new(
+                config::models::AppConfig::load()
+                    .map(|c| c.render_concurrency)
+                    .unwrap_or(2),
+            )),
         })
         .setup(|_app| {
             log::info!("Aplikasi Cliptzy dimulai. Log diaktifkan.");
@@ -195,6 +202,13 @@ pub fn run() {
             commands::database::clear_cache,
             commands::database::get_setting,
             commands::database::set_setting,
+            commands::queue::enqueue_clips,
+            commands::queue::enqueue_compilation_job,
+            commands::queue::list_render_jobs,
+            commands::queue::get_job_log,
+            commands::queue::cancel_render_job,
+            commands::queue::retry_render_job,
+            commands::queue::clear_finished_jobs,
             commands::ai::list_onnx_models,
             commands::ai::download_onnx_model,
             commands::ai::delete_onnx_model,

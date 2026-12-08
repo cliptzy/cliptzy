@@ -13,7 +13,7 @@ impl ClipVideoUseCase {
     ) -> Result<(), CliptzyError> {
         if source_video.exists() {
             emit_progress(
-                &self.ctx.app_handle,
+                &self.ctx.app_handle, self.ctx.job_id.as_deref(),
                 &ProgressEvent {
                     stage: "download".into(),
                     label: "Menggunakan video dari cache...".into(),
@@ -27,7 +27,7 @@ impl ClipVideoUseCase {
         }
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "download".into(),
                 label: "Mendownload segmen video...".into(),
@@ -45,6 +45,7 @@ impl ClipVideoUseCase {
             payload.cookies_path.clone(),
             &self.ctx.deps.ytdlp,
             Some(&self.ctx.app_handle),
+            self.ctx.job_id.clone(),
             self.ctx.cancel_token.clone(),
         )
         .await

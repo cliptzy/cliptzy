@@ -57,7 +57,7 @@ pub async fn clip_video(
     let (progress_tx, _) = tokio::sync::broadcast::channel(100);
 
     let ctx =
-        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone()).await?;
+        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone(), None).await?;
 
     let mut use_case = ClipVideoUseCase::new(ctx);
     let result = use_case.execute(payload).await;
@@ -176,7 +176,7 @@ pub async fn prepare_compilation(
     let (progress_tx, _) = tokio::sync::broadcast::channel(100);
 
     let ctx =
-        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone()).await?;
+        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone(), None).await?;
 
     let mut use_case = PrepareCompilationUseCase::new(ctx);
     let result = use_case
@@ -229,7 +229,7 @@ pub async fn execute_compilation(
     let (progress_tx, _) = tokio::sync::broadcast::channel(100);
 
     let ctx =
-        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone()).await?;
+        build_pipeline_context(app.clone(), cancel_token, progress_tx, video_id.clone(), None).await?;
 
     let mut use_case = ExecuteCompilationUseCase::new(ctx);
     let result = use_case
@@ -262,11 +262,12 @@ pub async fn execute_compilation(
     result
 }
 
-async fn build_pipeline_context(
+pub(crate) async fn build_pipeline_context(
     app_handle: tauri::AppHandle,
     cancel_token: tokio_util::sync::CancellationToken,
     progress_tx: crate::orchestrator::pipeline::ProgressTx,
     video_id: String,
+    job_id: Option<String>,
 ) -> Result<PipelineContext, CliptzyError> {
     let config = AppConfig::load().unwrap_or_default();
     let job_dir = crate::paths::app_data_dir().join("jobs").join(&video_id);
@@ -275,6 +276,7 @@ async fn build_pipeline_context(
     Ok(PipelineContext {
         job_dir,
         video_id,
+        job_id,
         config,
         cancel_token,
         progress_tx,
@@ -323,12 +325,29 @@ pub async fn upsert_job_history(
         if let Some(th) = thumbnail {
             job_data["thumbnail"] = json!(th);
         }
+        if let Some(m) = mode {
+            job_data["mode"] = json!(m);
+        }
         job_data["video_id"] = json!(video_id);
         job_data["status"] = json!(status);
         job_data["updated_at"] = json!(now);
 
         let payload = serde_json::to_string(&job_data)?;
-        let final_mode = mode.unwrap_or("clipper");
+        // Jangan timpa mode yang sudah tersimpan bila pemanggil tidak memberi mode.
+        let existing_mode: Option<String> = conn
+            .query_row("SELECT mode FROM jobs WHERE id=?1", rusqlite::params![video_id], |row| {
+                row.get(0)
+            })
+            .optional()
+            .unwrap_or(None);
+        let final_mode_owned;
+        let final_mode: &str = match mode {
+            Some(m) => m,
+            None => {
+                final_mode_owned = existing_mode.unwrap_or_else(|| "clipper".to_string());
+                &final_mode_owned
+            }
+        };
         conn.execute(
             "INSERT INTO jobs(id,video_id,mode,status,payload_json,created_at,updated_at)
              VALUES(?1,?2,?3,?4,?5,?6,?6)

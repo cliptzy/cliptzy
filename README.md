@@ -63,5 +63,13 @@ database hanya menyimpan path & metadata. Perubahan hanya lewat aplikasi;
 tidak perlu (dan tidak lagi didukung) mengedit JSON secara manual.
 
 Di Settings → **Database** tersedia export/import, vacuum, dan pembersihan cache.
+
+## Antrean render
+
+Tombol **Mulai Rendering** di Studio memasukkan semua segmen terpilih ke antrean
+lalu langsung membuka Library. Hingga 2 klip bisa dirender bersamaan
+(Settings → AI & Automasi → Konkurensi Rendering). Di halaman Library, seksi
+**Antrean Render** menampilkan progres tiap job; buka dropdown-nya untuk melihat
+log yang terisolasi per job.
 Saat pertama kali berjalan, `config.json` lama dimigrasi otomatis dan disimpan
 sebagai `config.json.bak`.

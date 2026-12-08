@@ -94,7 +94,7 @@ impl ClipVideoUseCase {
         log::info!("Video final disalin ke {:?}", final_output);
 
         emit_progress(
-            &self.ctx.app_handle,
+            &self.ctx.app_handle, self.ctx.job_id.as_deref(),
             &ProgressEvent {
                 stage: "done".into(),
                 label: "Selesai!".into(),

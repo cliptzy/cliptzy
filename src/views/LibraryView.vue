@@ -18,6 +18,8 @@
       </div>
     </div>
     
+    <RenderQueue />
+
     <LibraryGrid 
       :jobs="jobs" 
       :view-mode="viewMode" 
@@ -34,6 +36,7 @@ import { useRouter } from 'vue-router';
 import { useVideoStore } from '../stores/video';
 import { useJobHistory, type JobHistory } from '../composables/useJobHistory';
 import LibraryGrid from '../components/library/LibraryGrid.vue';
+import RenderQueue from '../components/library/RenderQueue.vue';
 
 const viewMode = ref<'grid' | 'list'>('grid');
 const router = useRouter();

@@ -22,6 +22,7 @@ pub async fn get_face_keyframes(
     interval_sec: f32,
     tracking_mode: String,
     app_handle: Option<tauri::AppHandle>,
+    job_id: Option<String>,
     cancel_token: CancellationToken,
     visual_analyzer: Option<&crate::analysis::visual::VisualEmotionAnalyzer>,
 ) -> Result<
@@ -93,6 +94,7 @@ pub async fn get_face_keyframes(
         interval_sec,
         &mut detector,
         app_handle.as_ref(),
+        job_id.as_deref(),
         &cancel_token,
         visual_analyzer,
     )?;
@@ -121,6 +123,7 @@ pub async fn get_two_faces_normalized_centers(
     interval_sec: f32,
     tracking_mode: String,
     app_handle: Option<tauri::AppHandle>,
+    job_id: Option<String>,
     cancel_token: CancellationToken,
     _visual_analyzer: Option<&crate::analysis::visual::VisualEmotionAnalyzer>,
 ) -> Result<
@@ -167,6 +170,7 @@ pub async fn get_two_faces_normalized_centers(
                 let pct = (i as f32 / total_frames as f32) * 100.0;
                 emit_progress(
                     app,
+                    job_id.as_deref(),
                     &crate::orchestrator::pipeline::ProgressEvent {
                         stage: "tracking_multi".into(),
                         label: format!("Detecting two faces: frame {}/{}", i + 1, total_frames),
