@@ -4,5 +4,11 @@ RUST_BACKTRACE = { value = "1", force = true }
 CMAKE_OSX_DEPLOYMENT_TARGET = { value = "14.0", force = true }
 ESAXX_DYNAMIC_LINK = { value = "1", force = true }
 
+# ONNX Runtime / whisper.cpp memanggil __isPlatformVersionAtLeast dari
+# compiler-rt. Rust tidak meng-link-nya secara default pada macOS, sehingga
+# linker gagal dengan "Undefined symbols for architecture arm64".
+[target.'cfg(target_vendor = "apple")']
+rustflags = ["-Clink-arg=-fapple-link-rtlib"]
+
 [build]
 target-dir = "../../t"
