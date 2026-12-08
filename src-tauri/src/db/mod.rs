@@ -58,6 +58,18 @@ fn lock_error<T: std::fmt::Display>(error: T) -> CliptzyError {
 pub fn init(path: &Path) -> Result<(), CliptzyError> {
     let handle = DbHandle::open(path)?;
     handle.migrate_legacy()?;
+    // Job render dari proses sebelumnya tidak mungkin masih berjalan:
+    // tandai gagal agar tidak menggantung di halaman Library setelah restart.
+    let _ = handle.with(|conn| {
+        conn.execute(
+            "UPDATE render_jobs SET status='failed',
+                error='Aplikasi ditutup saat render masih berjalan',
+                finished_at=?1, updated_at=?1
+             WHERE status IN ('running','queued')",
+            rusqlite::params![now_millis()],
+        )?;
+        Ok(())
+    });
     DB.set(handle)
         .map_err(|_| CliptzyError::Internal("Database sudah diinisialisasi".to_string()))
 }
