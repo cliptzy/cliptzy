@@ -58,7 +58,7 @@ Berdasarkan konfirmasi Anda:
 | Keputusan | Pilihan |
 |---|---|
 | Sumber artifact | **Repo `cliptzy/cliptzy` langsung** (sudah diverifikasi publik, `default_branch: main`, belum ada release/tag). Tidak perlu repo `*-dist` dan `DIST_REPO_TOKEN`. |
-| Platform | **Windows x64 (NSIS) + macOS x64 (app/dmg)**. Job Ubuntu di `release.yml` dinonaktifkan/dihapus dari matrix rilis. |
+| Platform | **Windows x64 (NSIS) + macOS arm64/Apple Silicon (app/dmg)**. Job Ubuntu di `release.yml` dinonaktifkan/dihapus dari matrix rilis. Catatan: target x86_64-apple-darwin tidak bisa dipakai karena `ort-sys 2.0.0-rc.15` tidak menyediakan prebuilt binary untuk x64 macOS. |
 | Pemicu cek | **Auto saat startup + tombol manual "Cek Update"** di Settings (memperbaiki kelemahan mylpg). |
 | Login gate | **Tidak ada.** Update bisa dicek/dipasang dalam mode offline. |
 | Lapisan updater | **Sama seperti mylpg**: Rust plugin + custom Tauri commands + state polling. JS plugin tidak dipasang. |
@@ -90,7 +90,7 @@ Vue 3 (Settings / App)
                                         │
                                         ▼
         https://github.com/cliptzy/cliptzy/releases/latest/download/latest.json
-        (windows-x86_64: .nsis.zip + .sig | darwin-x86_64: .app.tar.gz + .sig)
+        (windows-x86_64: .nsis.zip + .sig | darwin-aarch64: .app.tar.gz + .sig)
 ```
 
 Frontend **poll** `update_status` tiap ~1,2 dtk hanya saat `downloading`/`applying` (sama seperti mylpg). Tidak ada event Tauri untuk updater. Tidak ada dialog konfirmasi.
@@ -119,7 +119,7 @@ Frontend **poll** `update_status` tiap ~1,2 dtk hanya saat `downloading`/`applyi
     - trigger `push.tags: ["v*"]` + `workflow_dispatch`;
     - `validate-updater-keys`: baca `pubkey` dari `tauri.conf.json`, hitung minisign keynum, pastikan `TAURI_SIGNING_PRIVATE_KEY` ada (password boleh kosong), uji tanda tangan dengan `bunx tauri signer sign`, gagal cepat jika tidak cocok;
     - `build-windows` (`windows-latest`, `--features gpu-vulkan`, `uploadUpdaterJson: false`) → artifact `.nsis.zip` + `.sig`;
-    - `build-macos` (`macos-15-intel`, `--target x86_64-apple-darwin --bundles app,dmg --features gpu-metal`, `uploadUpdaterJson: false`) → artifact `.app.tar.gz` + `.sig`;
+    - `build-macos` (`macos-latest`/arm64, `--target aarch64-apple-darwin --bundles app,dmg --features gpu-metal`, `uploadUpdaterJson: false`) → artifact `.app.tar.gz` + `.sig`;
     - `updater-json`: unduh artifact, **assert** kedua platform ada, HEAD-check URL, susun `latest.json` (`version`, `notes`, `pub_date`, `platforms`), upload dengan `gh release upload "$TAG" latest.json --clobber` ke `cliptzy/cliptzy`.
     - `releaseDraft: false`, `prerelease: false`, `tagName: ${{ github.ref_name }}`.
 13. GitHub Secrets — tambah `TAURI_SIGNING_PRIVATE_KEY` dan (opsional) `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Tidak perlu `DIST_REPO_TOKEN`.
@@ -151,7 +151,7 @@ Frontend **poll** `update_status` tiap ~1,2 dtk hanya saat `downloading`/`applyi
 3. Commit: `chore(release): bump to X.Y.Z`, push.
 4. `git tag -a vX.Y.Z -m "Cliptzy vX.Y.Z"` lalu `git push origin vX.Y.Z` (**jangan pernah memindahkan tag yang sudah ada**).
 5. Pantau `gh run list --workflow release.yml --limit 1`.
-6. Verifikasi aset di `https://github.com/cliptzy/cliptzy/releases/tag/vX.Y.Z`: `*.nsis.zip` + `.sig`, `*.app.tar.gz` + `.sig`, `latest.json` (berisi `windows-x86_64` **dan** `darwin-x86_64`).
+6. Verifikasi aset di `https://github.com/cliptzy/cliptzy/releases/tag/vX.Y.Z`: `*.nsis.zip` + `.sig`, `*.app.tar.gz` + `.sig`, `latest.json` (berisi `windows-x86_64` **dan** `darwin-aarch64`).
 7. Verifikasi manual di aplikasi (Windows + macOS).
 
 ---

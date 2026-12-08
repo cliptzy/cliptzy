@@ -251,7 +251,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: Build + publish (macos x64)
+    name: Build + publish (macos arm64)
     if: startsWith(github.ref, 'refs/tags/v')
     needs: validate-updater-keys
     runs-on: macos-latest
@@ -275,13 +275,13 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-apple-darwin
+          targets: aarch64-apple-darwin
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ runner.os }}-x86_64-apple-darwin
+          key: ${{ runner.os }}-aarch64-apple-darwin
 
       - name: Install frontend deps
         run: bun install --frozen-lockfile
@@ -303,13 +303,13 @@ jobs:
           prerelease: false
           generateReleaseNotes: true
           uploadUpdaterJson: false
-          args: "--target x86_64-apple-darwin --bundles app,dmg --features gpu-metal"
+          args: "--target aarch64-apple-darwin --bundles app,dmg --features gpu-metal"
           retryAttempts: 3
 
       - name: Write updater manifest
         shell: bash
         env:
-          BUNDLE_DIR: src-tauri/target/x86_64-apple-darwin/release/bundle
+          BUNDLE_DIR: src-tauri/target/aarch64-apple-darwin/release/bundle
           TAG: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
@@ -332,7 +332,7 @@ jobs:
           // Nama asset di release untuk .app.tar.gz ditambah version + arch
           // oleh tauri-action, berbeda dari nama file di disk.
           const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
-          const asset = `${conf.productName}_${conf.version}_x64.app.tar.gz`;
+          const asset = `${conf.productName}_${conf.version}_aarch64.app.tar.gz`;
 
           async function assertAsset(name) {
             const res = await fetch(`${base}/${name}`, { method: "HEAD" });
@@ -345,13 +345,13 @@ jobs:
           for (const sigPath of walk(process.env.BUNDLE_DIR).filter((p) => p.endsWith(".sig"))) {
             if (!basename(sigPath.slice(0, -4)).endsWith(".app.tar.gz")) continue;
             await assertAsset(asset);
-            platforms["darwin-x86_64"] = {
+            platforms["darwin-aarch64"] = {
               signature: readFileSync(sigPath, "utf8").trim(),
               url: `${base}/${asset}`,
             };
           }
 
-          if (!platforms["darwin-x86_64"]) {
+          if (!platforms["darwin-aarch64"]) {
             throw new Error(`tidak ada .app.tar.gz.sig di ${process.env.BUNDLE_DIR}`);
           }
           writeFileSync("updater-manifest.json", JSON.stringify({ platforms }, null, 2));
@@ -400,7 +400,7 @@ jobs:
             Object.assign(platforms, JSON.parse(readFileSync(file, "utf8")).platforms);
           }
 
-          const expected = ["windows-x86_64", "darwin-x86_64"];
+          const expected = ["windows-x86_64", "darwin-aarch64"];
           const missing = expected.filter((key) => !platforms[key]);
           if (missing.length > 0) {
             throw new Error(`platform hilang di latest.json: ${missing.join(", ")}`);

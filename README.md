@@ -13,7 +13,7 @@ Cliptzy memakai TauriUpdater. Pengecekan berjalan otomatis saat aplikasi dibuka
 Pembaruan tidak memerlukan login dan tetap bisa dicek dalam mode offline.
 
 Manifest rilis: `https://github.com/cliptzy/cliptzy/releases/latest/download/latest.json`.
-Platform yang didukung updater: Windows x64 (NSIS) dan macOS x64 (app/dmg).
+Platform yang didukung updater: Windows x64 (NSIS) dan macOS arm64/Apple Silicon (app/dmg).
 
 ## Rilis baru
 
@@ -32,6 +32,6 @@ Platform yang didukung updater: Windows x64 (NSIS) dan macOS x64 (app/dmg).
    membangun Windows + macOS, lalu menghasilkan dan meng-upload `latest.json`.
 5. Verifikasi aset di halaman release: `*.nsis.zip` + `.sig`,
    `*.app.tar.gz` + `.sig`, dan `latest.json` dengan entri
-   `windows-x86_64` serta `darwin-x86_64`.
+   `windows-x86_64` serta `darwin-aarch64`.
 
 Rencana implementasi lengkap ada di `UPDATER_PLAN.md`; detail teknis ada di `AGENTS.md` §4.50.
