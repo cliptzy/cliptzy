@@ -35,6 +35,8 @@ export interface AIConfig {
   use_text_analysis: boolean;
   use_add_meme: boolean;
   use_builtin_fx: boolean;
+  use_sfx: boolean;
+  use_broll: boolean;
   auto_fetch_sfx: boolean;
   max_auto_sfx_per_clip: number;
 }
@@ -197,6 +199,8 @@ const defaultSettings: AppConfig = {
     use_text_analysis: true,
     use_add_meme: true,
     use_builtin_fx: true,
+    use_sfx: true,
+    use_broll: true,
     auto_fetch_sfx: true,
     max_auto_sfx_per_clip: 3,
   },

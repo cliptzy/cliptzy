@@ -172,11 +172,11 @@
  <CToggle v-model="settings.config.ai.use_text_analysis" />
  </label>
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">VFX Meme (Auto B-Roll)</span><span class="text-[10px] text-secondary">Video reaksi greenscreen (The Rock, Vineboom, dll)</span></div>
+ <div class="flex flex-col pr-2"><span class="text-sm font-bold">VFX Meme</span><span class="text-[10px] text-secondary">Klip reaksi greenscreen yang dipilih AI mengikuti momen lucu/kaget</span></div>
  <CToggle v-model="settings.config.ai.use_add_meme" />
  </label>
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Efek Kamera Visual</span><span class="text-[10px] text-secondary">Guncang, flash, B&W, zoom</span></div>
+ <div class="flex flex-col pr-2"><span class="text-sm font-bold">Efek Kamera (FFmpeg)</span><span class="text-[10px] text-secondary">Filter bawaan FFmpeg: guncang layar, flash, B&W, deep-fried, zoom</span></div>
  <CToggle v-model="settings.config.ai.use_builtin_fx" />
  </label>
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
@@ -186,6 +186,14 @@
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
  <div class="flex flex-col pr-2"><span class="text-sm font-bold">Maks. SFX Otomatis / Klip</span><span class="text-[10px] text-secondary">Batas unduhan baru per klip</span></div>
  <input v-model.number="settings.config.ai.max_auto_sfx_per_clip" type="number" min="0" max="10" class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
+ </label>
+ <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
+ <div class="flex flex-col pr-2"><span class="text-sm font-bold">Efek Suara (SFX)</span><span class="text-[10px] text-secondary">SFX dari pustaka, dipilih mengikuti emosi & durasi momen</span></div>
+ <CToggle v-model="settings.config.ai.use_sfx" />
+ </label>
+ <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
+ <div class="flex flex-col pr-2"><span class="text-sm font-bold">Aset B-Roll</span><span class="text-[10px] text-secondary">Video latar acak untuk mode Split B-Roll</span></div>
+ <CToggle v-model="settings.config.ai.use_broll" />
  </label>
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
  <div class="flex flex-col pr-2"><span class="text-sm font-bold">Konkurensi Rendering</span><span class="text-[10px] text-secondary">Jumlah klip yang dirender bersamaan</span></div>

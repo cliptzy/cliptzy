@@ -90,11 +90,17 @@ impl ClipVideoUseCase {
             scheduled_builtin_effects = cache.scheduled_builtin_effects.clone();
         }
 
-        let effective_scheduled_effects = if self.ctx.config.ai.use_add_meme {
-            scheduled_effects
-        } else {
-            vec![]
-        };
+        // SFX (audio) dan VFX (video) kini bisa dimatikan terpisah.
+        let effective_scheduled_effects: Vec<_> = scheduled_effects
+            .into_iter()
+            .filter(|effect| {
+                if effect.effect.is_audio() {
+                    self.ctx.config.ai.use_sfx
+                } else {
+                    self.ctx.config.ai.use_add_meme
+                }
+            })
+            .collect();
 
         let effective_builtin_effects = if self.ctx.config.ai.use_builtin_fx {
             scheduled_builtin_effects

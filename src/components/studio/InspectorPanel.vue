@@ -76,30 +76,80 @@
           <IconSparkles class="w-5 h-5" /> AI Processing
         </h3>
         <div class="flex flex-col gap-5">
+          <!-- Transkripsi -->
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary">Transkripsi</div>
           <div class="flex items-center justify-between">
             <div class="flex flex-col">
               <span class="text-sm font-bold text-base-content">Whisper AI</span>
-              <span class="text-[10px] text-secondary font-medium">Subtitle otomatis</span>
+              <span class="text-[10px] text-secondary font-medium">Transkripsi otomatis untuk subtitle & analisis teks</span>
             </div>
             <CToggle v-model="settings.config.subtitle.enabled" />
           </div>
+
+          <!-- Efek Suara / SFX -->
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary mt-1">Efek Suara (SFX)</div>
           <div class="flex items-center justify-between">
             <div class="flex flex-col">
-              <span class="text-sm font-bold text-base-content">VFX Meme (Auto B-Roll)</span>
-              <span class="text-[10px] text-secondary font-medium">Video reaksi greenscreen (The Rock, Vineboom, dll)</span>
+              <span class="text-sm font-bold text-base-content">Efek Suara Otomatis</span>
+              <span class="text-[10px] text-secondary font-medium">SFX dari pustaka, dipilih mengikuti emosi & durasi momen</span>
+            </div>
+            <CToggle v-model="settings.config.ai.use_sfx" />
+          </div>
+          <div class="flex items-center justify-between" :class="{ 'opacity-50 pointer-events-none': !settings.config.ai.use_sfx }">
+            <div class="flex flex-col">
+              <span class="text-sm font-bold text-base-content">Unduh SFX Otomatis</span>
+              <span class="text-[10px] text-secondary font-medium">Cari & unduh SFX baru dari MyInstants bila tidak ada yang cocok</span>
+            </div>
+            <CToggle v-model="settings.config.ai.auto_fetch_sfx" />
+          </div>
+          <div class="flex items-center justify-between" :class="{ 'opacity-50 pointer-events-none': !settings.config.ai.use_sfx || !settings.config.ai.auto_fetch_sfx }">
+            <div class="flex flex-col">
+              <span class="text-sm font-bold text-base-content">Maks. Unduhan per Klip</span>
+              <span class="text-[10px] text-secondary font-medium">Batas SFX baru yang diunduh otomatis</span>
+            </div>
+            <input v-model.number="settings.config.ai.max_auto_sfx_per_clip" type="number" min="0" max="10" class="w-16 bg-base-200 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
+          </div>
+
+          <!-- Efek Video / VFX -->
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary mt-1">Efek Video (VFX)</div>
+          <div class="flex items-center justify-between">
+            <div class="flex flex-col">
+              <span class="text-sm font-bold text-base-content">VFX Meme</span>
+              <span class="text-[10px] text-secondary font-medium">Klip reaksi greenscreen yang dipilih AI mengikuti momen lucu/kaget</span>
             </div>
             <CToggle v-model="settings.config.ai.use_add_meme" />
           </div>
+
+          <!-- B-Roll -->
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary mt-1">B-Roll</div>
           <div class="flex items-center justify-between">
             <div class="flex flex-col">
-              <span class="text-sm font-bold text-base-content">Efek Kamera Visual</span>
-              <span class="text-[10px] text-secondary font-medium">Guncang, flash, B&W, deep-fried</span>
+              <span class="text-sm font-bold text-base-content">Aset B-Roll</span>
+              <span class="text-[10px] text-secondary font-medium">Video latar acak untuk mode Split B-Roll</span>
+            </div>
+            <CToggle v-model="settings.config.ai.use_broll" />
+          </div>
+          <div
+            v-if="selectedCropModeInfo?.requiresBroll && !settings.config.ai.use_broll"
+            class="text-[10px] font-bold text-warning bg-warning/10 border border-warning/30 px-2 py-1.5 rounded-none"
+          >
+            B-Roll nonaktif — mode Split B-Roll akan memakai crop default.
+          </div>
+
+          <!-- Efek Kamera / FFmpeg -->
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary mt-1">Efek Kamera (FFmpeg)</div>
+          <div class="flex items-center justify-between">
+            <div class="flex flex-col">
+              <span class="text-sm font-bold text-base-content">Efek Kamera Bawaan</span>
+              <span class="text-[10px] text-secondary font-medium">Filter bawaan FFmpeg: guncang layar, flash, B&W, deep-fried, zoom</span>
             </div>
             <CToggle v-model="settings.config.ai.use_builtin_fx" />
           </div>
 
           <!-- Pemisah -->
           <div class="w-full h-px bg-neutral my-1"></div>
+
+          <div class="text-[10px] uppercase tracking-widest font-bold text-secondary">Analisis Emosi</div>
 
           <div class="flex items-center justify-between">
             <div class="flex flex-col">

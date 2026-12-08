@@ -746,3 +746,13 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   5. Duplikat aktif `(video_id, segment_index)` ditolak saat enqueue. Perbaikan bug `mode` yang hilang di payload history.
   6. **Frontend**: tombol Mulai Rendering kini enqueue semua segmen terpilih lalu langsung membuka Library. Seksi **Antrean Render** di Library (`RenderQueue.vue` + store `queue.ts`) menampilkan progres, tombol Batal/Ulangi, dan dropdown log per job (dari `job_logs`, live-append dari event). `GlobalStatusBar` mengabaikan event ber-`job_id`.
 - **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅, `bun tauri dev` ✅ (DB terverifikasi `user_version=2`, tabel `render_jobs`/`job_logs` ada). Uji konkurensi 2 klip nyata masih perlu dilakukan pengguna di GUI.
+
+### 4.58. Menu AI Processing Terperinci (SFX / VFX / B-Roll / FFmpeg Terpisah)
+
+- **Problem**: Menu AI Processing hanya punya 3 opsi (Whisper AI, VFX Meme, Efek Kamera Visual) — SFX, VFX, B-roll, dan efek FFmpeg tercampur dalam satu toggle.
+- **Solusi**:
+  1. Config AI baru `use_sfx` dan `use_broll` (default `true`) di `config/{models,defaults}.rs` dan `stores/settings.ts`. Filter render di `clip/subtitle.rs` kini memisahkan efek audio (`use_sfx`) dari efek video (`use_add_meme`).
+  2. Fase ensure SFX on-demand di arbiter kini digerbang oleh `use_sfx` (bukan `use_add_meme`).
+  3. Toggle B-Roll men-gate strategi crop: mode Split B-Roll jatuh ke crop default bila `use_broll = false` (`clip/crop.rs`).
+  4. **UI Inspector (Studio)**: kartu AI Processing dipecah menjadi grup berlabel — **Transkripsi** (Whisper AI), **Efek Suara (SFX)** (Efek Suara Otomatis, Unduh SFX Otomatis, Maks. Unduhan per Klip), **Efek Video (VFX)** (VFX Meme), **B-Roll** (Aset B-Roll + peringatan bila mode Split B-Roll tapi nonaktif), **Efek Kamera (FFmpeg)** (Efek Kamera Bawaan), **Analisis Emosi** (Visual, Audio Event, Voice Tone, Text Sentiment). Label Settings → AI & Automasi diselaraskan dan diberi toggle SFX/B-Roll yang sama.
+- **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅.

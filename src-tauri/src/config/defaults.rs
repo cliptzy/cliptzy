@@ -39,6 +39,8 @@ impl Default for AIConfig {
             use_text_analysis: true,
             use_add_meme: true,
             use_builtin_fx: true,
+            use_sfx: true,
+            use_broll: true,
             auto_fetch_sfx: true,
             max_auto_sfx_per_clip: 3,
         }

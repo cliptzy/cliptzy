@@ -243,7 +243,7 @@ impl ContextArbiter {
         config: &AIConfig,
         progress: &Sender<ProgressEvent>,
     ) {
-        if !config.auto_fetch_sfx || !config.use_add_meme || config.max_auto_sfx_per_clip == 0 {
+        if !config.auto_fetch_sfx || !config.use_sfx || config.max_auto_sfx_per_clip == 0 {
             return;
         }
 
@@ -333,7 +333,7 @@ impl ContextArbiter {
         let buckets = self.build_buckets(visual, audio, voice, text, transcripts);
         if !buckets.is_empty()
             && config.auto_fetch_sfx
-            && config.use_add_meme
+            && config.use_sfx
             && config.max_auto_sfx_per_clip > 0
         {
             match tokio::time::timeout(

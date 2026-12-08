@@ -38,6 +38,10 @@ pub struct AIConfig {
     pub use_text_analysis: bool,
     pub use_add_meme: bool,
     pub use_builtin_fx: bool,
+    /// Izinkan SFX (efek suara) dari pustaka & unduhan otomatis.
+    pub use_sfx: bool,
+    /// Izinkan aset B-Roll untuk mode Split B-Roll.
+    pub use_broll: bool,
     /// Unduh SFX on-demand dari MyInstants saat tidak ada SFX lokal yang cocok.
     pub auto_fetch_sfx: bool,
     /// Batas jumlah SFX baru yang diunduh otomatis per klip (0 = nonaktif).

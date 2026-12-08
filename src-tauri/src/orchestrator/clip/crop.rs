@@ -54,7 +54,16 @@ impl ClipVideoUseCase {
             ..OutputConfig::default()
         };
 
-        let cropper = create_crop_strategy(&payload.crop_mode);
+        // B-Roll bisa dimatikan terpisah: mode Split B-Roll jatuh ke crop default.
+        let effective_crop_mode = if payload.crop_mode == "split_broll"
+            && !self.ctx.config.ai.use_broll
+        {
+            log::warn!("Aset B-Roll nonaktif — memakai crop default sebagai pengganti Split B-Roll");
+            "default"
+        } else {
+            payload.crop_mode.as_str()
+        };
+        let cropper = create_crop_strategy(effective_crop_mode);
         let handle_clone = self.ctx.app_handle.clone();
         let job_id_clone = self.ctx.job_id.clone();
 
