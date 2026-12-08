@@ -766,3 +766,10 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   3. **Dialog Inspektor Efek** di Library (`RenderQueue.vue`): tombol **Efek** per baris membuka overlay berisi chips ringkasan, panel diagnosis, filter Semua/SFX/VFX/FX, mini timeline bar per emosi, tabel Waktu|Emosi|Skor|SFX|VFX|FX (dengan tombol preview SFX), dan **Salin Ringkasan**.
   4. **Perbaikan terkait**: `adelay` kini satu nilai delay (aman untuk MP3 mono); upsert katalog satu-baris (`catalog::upsert`/`set_enabled`) menggantikan load-modify-save pada jalur fetch on-demand (anti race antar-job konkuren).
 - **Verifikasi**: `cargo test --lib` 18/18 ✅, `bun run build` ✅.
+
+### 4.60. Perbaikan Hang Setelah Deteksi Wajah (Polling try_wait)
+
+- **Problem**: Aplikasi stuck tanpa progres tepat setelah “Extracted face keyframes” + perintah crop FFmpeg ter-log. Penyebab: penggantian `select!`+`wait()` dengan polling `try_wait()` pada fase crop melewati pembacaan stderr oleh progress reader internal `FFmpegProcess::wait()`; pipe stderr FFmpeg penuh (±64 KB) lalu FFmpeg terblokir selamanya.
+- **Solusi**: Kembalikan ke pola `wait()` di task terpisah (`tokio::spawn`) + `tokio::select!` biased terhadap cancel token. Saat dibatalkan: abort task dan bunuh hanya proses ffmpeg yang command line-nya memuat nama file output job ini (`kill_ffmpeg_for_output`, PowerShell Win32_Process di Windows / `pkill -f` di Unix) — tanpa `taskkill` global.
+- **Catatan**: `FFmpegProcess` tidak mengekspos `id()`/PID dan `wait()` mengonsumsi `self`, sehingga pola task+scoped-kill ini adalah cara yang aman.
+- **Verifikasi**: `cargo check` ✅.

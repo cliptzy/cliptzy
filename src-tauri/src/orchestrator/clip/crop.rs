@@ -100,41 +100,41 @@ impl ClipVideoUseCase {
                 }
             });
 
-        #[allow(unused_mut)]
-        let mut crop_process = crop_cmd.spawn().await.map_err(|e| CliptzyError::FFmpeg {
+        let crop_process = crop_cmd.spawn().await.map_err(|e| CliptzyError::FFmpeg {
             code: -1,
             message: format!("Spawn failed: {}", e),
         })?;
 
-        // Polling try_wait agar cancel hanya membunuh proses crop milik job ini
-        // (FFmpegProcess::wait mengonsumsi self sehingga tidak bisa dipakai di select!).
-        loop {
-            if self.ctx.cancel_token.is_cancelled() {
+        // Jalankan wait() di task terpisah: wait() wajib dipakai agar stderr
+        // FFmpeg terkuras oleh progress reader internal (tanpa itu pipe penuh
+        // dan FFmpeg terblokir selamanya — penyebab hang setelah deteksi wajah).
+        let mut wait_handle = tokio::spawn(async move { crop_process.wait().await });
+        tokio::select! {
+            biased;
+            result = &mut wait_handle => {
+                match result {
+                    Ok(Ok(_output)) => {}
+                    Ok(Err(e)) => {
+                        return Err(CliptzyError::FFmpeg {
+                            code: -1,
+                            message: format!("Crop failed: {}", e),
+                        });
+                    }
+                    Err(e) => {
+                        return Err(CliptzyError::FFmpeg {
+                            code: -1,
+                            message: format!("Crop task gagal: {}", e),
+                        });
+                    }
+                }
+            }
+            _ = self.ctx.cancel_token.cancelled() => {
                 log::warn!("Membatalkan proses crop untuk job ini saja...");
-                let _ = crop_process.kill().await;
+                wait_handle.abort();
+                kill_ffmpeg_for_output(cropped_video);
                 return Err(CliptzyError::Config(
                     "Proses crop dibatalkan oleh pengguna".into(),
                 ));
-            }
-            match crop_process.try_wait() {
-                Ok(Some(status)) => {
-                    if !status.success() {
-                        return Err(CliptzyError::FFmpeg {
-                            code: status.code().unwrap_or(-1),
-                            message: format!("Crop failed: {}", status),
-                        });
-                    }
-                    break;
-                }
-                Ok(None) => {
-                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                }
-                Err(e) => {
-                    return Err(CliptzyError::FFmpeg {
-                        code: -1,
-                        message: format!("Crop failed: {}", e),
-                    });
-                }
             }
         }
 
@@ -254,5 +254,27 @@ impl ClipVideoUseCase {
         )
         .await
         .map(|p| p.to_string_lossy().to_string())
+    }
+}
+
+/// Bunuh proses ffmpeg yang command line-nya memuat nama file output ini saja
+/// (tidak membunuh ffmpeg milik job/program lain).
+fn kill_ffmpeg_for_output(output: &Path) {
+    let Some(file_name) = output.file_name().map(|n| n.to_string_lossy().to_string()) else {
+        return;
+    };
+    #[cfg(windows)]
+    {
+        let script = format!(
+            "Get-CimInstance Win32_Process -Filter \"Name='ffmpeg.exe'\" | Where-Object {{ $_.CommandLine -like '*{file_name}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}",
+            file_name = file_name.replace('\'', "''")
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("pkill").args(["-f", &file_name]).status();
     }
 }
