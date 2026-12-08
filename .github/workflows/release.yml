@@ -309,7 +309,7 @@ jobs:
       - name: Write updater manifest
         shell: bash
         env:
-          BUNDLE_DIR: src-tauri/target/aarch64-apple-darwin/release/bundle
+          BUNDLE_DIR: ../t/aarch64-apple-darwin/release/bundle
           TAG: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
