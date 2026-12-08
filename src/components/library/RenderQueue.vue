@@ -90,6 +90,7 @@
           class="border-t border-neutral px-3 py-2 bg-base-100"
         >
           <div
+            :ref="(el) => setLogContainer(job.id, el as HTMLElement | null)"
             class="max-h-48 overflow-y-auto custom-scrollbar font-mono text-[10px] leading-relaxed text-secondary"
           >
             <div v-for="entry in queue.logs[job.id] ?? []" :key="entry.id">
@@ -115,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import IconListVideo from "~icons/lucide/list-video";
 import IconChevronDown from "~icons/lucide/chevron-down";
 import { useQueueStore } from "../../stores/queue";
@@ -123,6 +124,22 @@ import { useAppStore } from "../../stores/app";
 
 const queue = useQueueStore();
 const appStore = useAppStore();
+
+// Auto-scroll ke log terbaru setiap panel yang sedang terbuka diperbarui.
+const logContainers = ref<Record<string, HTMLElement | null>>({});
+const setLogContainer = (jobId: string, el: HTMLElement | null) => {
+  logContainers.value[jobId] = el;
+};
+const scrollLogsToBottom = async () => {
+  await nextTick();
+  for (const [jobId, open] of Object.entries(queue.expanded)) {
+    if (!open) continue;
+    const el = logContainers.value[jobId];
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+};
+watch(() => queue.logs, scrollLogsToBottom, { deep: true });
+watch(() => queue.expanded, scrollLogsToBottom, { deep: true });
 
 const activeCount = computed(() => queue.activeJobs().length);
 const finishedCount = computed(
