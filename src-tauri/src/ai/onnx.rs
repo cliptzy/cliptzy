@@ -94,12 +94,12 @@ pub const ONNX_MODEL_REGISTRY: &[OnnxModelInfo] = &[
     },
     OnnxModelInfo {
         id: "audio",
-        file: "ast_audioset.onnx",
-        url: "https://huggingface.co/onnx-community/ast-finetuned-audioset-10-10-0.4593-ONNX/resolve/main/onnx/model.onnx",
-        display_name: "Audio Event (AST)",
+        file: "dasheng_audioset.onnx",
+        url: "https://github.com/cliptzy/cliptzy/releases/download/models-v1/dasheng_audioset.onnx",
+        display_name: "Audio Event (Dasheng)",
         category: "Audio",
-        description: "Audio Spectrogram Transformer untuk deteksi event audio (tawa, teriakan, tembakan).",
-        approx_size: "~350 MB",
+        description: "Dasheng-base AudioSet (49,7 mAP) untuk deteksi event audio (tawa, teriakan, tembakan).",
+        approx_size: "~345 MB",
         tags: &["Laughter", "Crying", "Scream", "Explosion"],
     },
     OnnxModelInfo {
