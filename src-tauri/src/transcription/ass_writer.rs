@@ -65,8 +65,14 @@ pub async fn try_generate_emotion_debug_ass(
     emotion_cache_path: &Path,
     output_ass_path: &Path,
 ) -> Option<PathBuf> {
-    let json_str = std::fs::read_to_string(emotion_cache_path).ok()?;
-    let cached: EmotionDebugCache = serde_json::from_str(&json_str).ok()?;
+    // Cache pipeline kini di SQLite (`cache_entries`); fallback file untuk cache lama.
+    let cached: EmotionDebugCache =
+        crate::orchestrator::job_cache::read_json_cache(emotion_cache_path)
+            .or_else(|| {
+                std::fs::read_to_string(emotion_cache_path)
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+            })?;
 
     let probe = crate::video::local::probe_local_video(source_video)
         .await
@@ -126,14 +132,13 @@ pub async fn generate_msi_afterburner_osd(
         }
     }
 
+    // Cache pipeline kini di SQLite (`cache_entries`); fallback file untuk cache lama.
     let cache_entry: Option<crate::orchestrator::clip::EmotionCacheEntry> =
-        if emotion_cache_path.exists() {
+        crate::orchestrator::job_cache::read_json_cache(emotion_cache_path).or_else(|| {
             std::fs::read_to_string(emotion_cache_path)
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
-        } else {
-            None
-        };
+        });
 
     let font_size = if v_h >= 1920 {
         24

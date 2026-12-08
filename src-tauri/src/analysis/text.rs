@@ -76,6 +76,40 @@ enum TranscriptData {
     Direct(Vec<TranscriptSegment>),
 }
 
+/// Bentuk cache transkrip di SQLite (`cache_entries`): `SegmentTranscriptCacheEntry`
+/// dengan field `segments` (field lain diabaikan).
+#[derive(serde::Deserialize)]
+struct DbTranscriptEntry {
+    #[serde(default)]
+    segments: Vec<TranscriptSegment>,
+}
+
+/// Muat segmen transkrip dari cache SQLite terlebih dahulu (jalur pipeline saat ini),
+/// dengan fallback ke file fisik untuk cache lama sebelum migrasi SQLite.
+fn load_transcript_segments(input_path: &Path) -> Result<Vec<TranscriptSegment>, CliptzyError> {
+    if let Some(entry) =
+        crate::orchestrator::job_cache::read_json_cache::<DbTranscriptEntry>(input_path)
+    {
+        return Ok(entry.segments);
+    }
+
+    let file_content = std::fs::read_to_string(input_path).map_err(|e| {
+        CliptzyError::Io(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("Failed to read transcript at {:?}: {}", input_path, e),
+        ))
+    })?;
+
+    match serde_json::from_str::<TranscriptData>(&file_content) {
+        Ok(TranscriptData::Wrapped(w)) => Ok(w.segments),
+        Ok(TranscriptData::Direct(d)) => Ok(d),
+        Err(e) => Err(CliptzyError::Model(format!(
+            "Failed to parse transcript JSON at {:?}: {}",
+            input_path, e
+        ))),
+    }
+}
+
 #[async_trait::async_trait]
 impl EmotionAnalyzer for TextSentimentAnalyzer {
     fn name(&self) -> &str {
@@ -88,29 +122,14 @@ impl EmotionAnalyzer for TextSentimentAnalyzer {
         cancel: &CancellationToken,
         progress: &Sender<ProgressEvent>,
     ) -> Result<Vec<AnalysisSegment>, CliptzyError> {
+        // Muat transkrip terlebih dahulu (dari SQLite, fallback file lama)
+        // agar gagal cepat sebelum memuat model ONNX.
+        let transcript = load_transcript_segments(input_path)?;
+
         let tokenizer_path = self.ensure_assets(progress).await?;
 
         let tokenizer = Tokenizer::from_file(&tokenizer_path)
             .map_err(|e| CliptzyError::Model(format!("Failed to load tokenizer: {}", e)))?;
-
-        // Parse transcript file: support either SegmentTranscriptCacheEntry or flat array
-        let file_content = std::fs::read_to_string(input_path).map_err(|e| {
-            CliptzyError::Io(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Failed to read transcript at {:?}: {}", input_path, e),
-            ))
-        })?;
-
-        let transcript = match serde_json::from_str::<TranscriptData>(&file_content) {
-            Ok(TranscriptData::Wrapped(w)) => w.segments,
-            Ok(TranscriptData::Direct(d)) => d,
-            Err(e) => {
-                return Err(CliptzyError::Model(format!(
-                    "Failed to parse transcript JSON at {:?}: {}",
-                    input_path, e
-                )));
-            }
-        };
 
         if transcript.is_empty() {
             info!("Transcript is empty, returning 0 text emotions");
@@ -279,6 +298,17 @@ mod tests {
             }
             _ => panic!("Expected Wrapped variant"),
         }
+    }
+
+    #[test]
+    fn test_deserialize_db_transcript_entry_shape() {
+        // Bentuk payload `SegmentTranscriptCacheEntry` di tabel `cache_entries` SQLite.
+        let json = r#"{"whisper_model":"small","source_fingerprint":{"size":123,"modified_secs":456},"segments":[{"id":0,"text":"Ampun bang!","start":0.5,"end":2.0,"words":[{"word":"Ampun","start":0.5,"end":1.0,"probability":0.9}]}]}"#;
+        let entry: DbTranscriptEntry = serde_json::from_str(json).unwrap();
+        assert_eq!(entry.segments.len(), 1);
+        assert_eq!(entry.segments[0].text, "Ampun bang!");
+        assert_eq!(entry.segments[0].start, 0.5);
+        assert_eq!(entry.segments[0].end, 2.0);
     }
 
     #[test]

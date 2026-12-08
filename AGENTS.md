@@ -773,3 +773,14 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
 - **Solusi**: Kembalikan ke pola `wait()` di task terpisah (`tokio::spawn`) + `tokio::select!` biased terhadap cancel token. Saat dibatalkan: abort task dan bunuh hanya proses ffmpeg yang command line-nya memuat nama file output job ini (`kill_ffmpeg_for_output`, PowerShell Win32_Process di Windows / `pkill -f` di Unix) — tanpa `taskkill` global.
 - **Catatan**: `FFmpegProcess` tidak mengekspos `id()`/PID dan `wait()` mengonsumsi `self`, sehingga pola task+scoped-kill ini adalah cara yang aman.
 - **Verifikasi**: `cargo check` ✅.
+
+### 4.61. Perbaikan Jalur Baca Cache SQLite — Text Analyzer, Snippet Arbiter, Debug ASS & MSI OSD
+
+- **Problem**: Sejak migrasi SQLite (§4.54), `write_json_cache` hanya menulis ke `cache_entries` tanpa file fisik, tetapi empat konsumen lama masih membaca `std::fs::read_to_string(path)` / `path.exists()` pada path cache tersebut:
+  1. `TextSentimentAnalyzer::analyze` ([`text.rs`](src-tauri/src/analysis/text.rs)) — selalu gagal `os error 3` untuk transkrip baru, sehingga `text: []` di semua `emotions_{idx}.json` dan skor fusion mentok di ±0,35 (tidak pernah mencapai ambang efek 0,60).
+  2. `load_transcript_snippets` ([`arbiter.rs`](src-tauri/src/analysis/arbiter.rs)) — snippet transkrip selalu kosong, heuristik berbasis kata di arbiter buta.
+  3. `try_generate_emotion_debug_ass` ([`ass_writer.rs`](src-tauri/src/transcription/ass_writer.rs)) — debug ASS tidak pernah ter-generate untuk job baru.
+  4. `generate_msi_afterburner_osd` ([`ass_writer.rs`](src-tauri/src/transcription/ass_writer.rs)) — HUD OSD kehilangan metrik multimodal (`cache_entry = None`).
+- **Solusi**: Keempatnya membaca dari SQLite terlebih dahulu via `read_json_cache` (path cache = kunci `cache_entries`), dengan fallback ke pembacaan file fisik untuk cache lama pre-SQLite. Di `text.rs` ditambah helper `load_transcript_segments` + `DbTranscriptEntry` (bentuk payload `SegmentTranscriptCacheEntry`), dan transkrip dimuat **sebelum** model ONNX agar gagal cepat. `fusion.rs` tetap menurunkan kegagalan analyzer menjadi `vec![]` (graceful degradation).
+- **Catatan**: Cache emosi job lama yang sudah terlanjur tersimpan dengan `text: []` (mis. `Brtla3XZODw`) tetap dipakai ulang saat fingerprint sumber valid — perbaikan ini berlaku untuk analisis baru; hapus cache emosi (tab Database → clear cache) atau render dengan file sumber berubah untuk meregenerasi.
+- **Verifikasi**: `cargo test --lib` 19/19 ✅ (test baru `test_deserialize_db_transcript_entry_shape`). Payload asli di DB terverifikasi cocok bentuknya (whisper `small`, 24 & 18 segmen transkrip).

@@ -78,16 +78,9 @@ struct AiBuiltinScheduleResponse {
     duration: Option<f64>,
 }
 
-/// Helper untuk memuat transkrip Whisper dari file cache jika tersedia
+/// Helper untuk memuat transkrip Whisper dari cache SQLite jika tersedia,
+/// dengan fallback ke file fisik untuk cache lama sebelum migrasi SQLite.
 pub fn load_transcript_snippets(transcript_path: &Path) -> Vec<TranscriptSnippet> {
-    if !transcript_path.exists() {
-        return vec![];
-    }
-
-    let Ok(content) = std::fs::read_to_string(transcript_path) else {
-        return vec![];
-    };
-
     #[derive(Deserialize)]
     #[allow(dead_code)]
     struct RawWord {
@@ -119,11 +112,24 @@ pub fn load_transcript_snippets(transcript_path: &Path) -> Vec<TranscriptSnippet
         Direct(Vec<RawSegment>),
     }
 
-    let segments = match serde_json::from_str::<RawData>(&content) {
-        Ok(RawData::Wrapped(w)) => w.segments,
-        Ok(RawData::Direct(d)) => d,
-        Err(_) => return vec![],
-    };
+    // Cache pipeline kini di SQLite (`cache_entries`); path adalah kunci DB.
+    let segments: Vec<RawSegment> =
+        if let Some(w) =
+            crate::orchestrator::job_cache::read_json_cache::<RawWrapper>(transcript_path)
+        {
+            w.segments
+        } else if transcript_path.exists() {
+            let Ok(content) = std::fs::read_to_string(transcript_path) else {
+                return vec![];
+            };
+            match serde_json::from_str::<RawData>(&content) {
+                Ok(RawData::Wrapped(w)) => w.segments,
+                Ok(RawData::Direct(d)) => d,
+                Err(_) => return vec![],
+            }
+        } else {
+            return vec![];
+        };
 
     let mut snippets = Vec::new();
     for seg in segments {
