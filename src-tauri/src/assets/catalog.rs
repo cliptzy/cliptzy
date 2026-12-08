@@ -1,5 +1,5 @@
 use crate::assets::models::AssetKind;
-use crate::processing::effects::{VideoEffect, EFFECTS_CATALOG_JSON};
+use crate::processing::effects::VideoEffect;
 use std::path::PathBuf;
 
 fn assets_dir() -> PathBuf {
@@ -38,25 +38,10 @@ fn write_catalog(path: &PathBuf, effects: &[VideoEffect]) -> Result<(), crate::e
     Ok(())
 }
 
-/// Katalog VFX efektif. File AppData meng-override katalog bawaan.
-/// Saat pertama kali dijalankan, katalog bawaan disalin ke AppData.
+/// Katalog VFX efektif. Tidak ada katalog bawaan: instalasi baru mulai kosong
+/// dan diisi lewat download/import di halaman Assets.
 pub fn load_vfx() -> Vec<VideoEffect> {
-    if let Some(list) = read_catalog(&catalog_path(AssetKind::Vfx)) {
-        return list;
-    }
-    let bundled: Vec<VideoEffect> = serde_json::from_str(EFFECTS_CATALOG_JSON).unwrap_or_default();
-    if bundled.is_empty() {
-        log::error!("Katalog VFX bawaan gagal di-parse");
-        return bundled;
-    }
-    let mut stored = bundled.clone();
-    for entry in &mut stored {
-        entry.source = "bundled".to_string();
-    }
-    if let Err(e) = write_catalog(&catalog_path(AssetKind::Vfx), &stored) {
-        log::warn!("Gagal menulis katalog VFX ke AppData: {}", e);
-    }
-    stored
+    read_catalog(&catalog_path(AssetKind::Vfx)).unwrap_or_default()
 }
 
 /// Katalog SFX buatan user (MyInstants / import manual).

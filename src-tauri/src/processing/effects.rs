@@ -20,9 +20,15 @@ pub struct VideoEffect {
     /// Apakah aset ini ikut dipertimbangkan auto-selection.
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
-    /// Asal aset: bundled | myinstants | manual.
+    /// Asal aset: manual | myinstants | reaction-meme-server | ...
     #[serde(default = "source_manual")]
     pub source: String,
+    /// Deskripsi semantik dari katalog/provider (menggantikan peta hardcoded).
+    #[serde(default)]
+    pub description: String,
+    /// Tag dari provider, dipakai untuk memetakan emosi.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// Probe durasi media (video maupun audio) via ffprobe.
@@ -66,8 +72,6 @@ impl VideoEffect {
         probe_duration(&path).unwrap_or(2.50)
     }
 }
-
-pub static EFFECTS_CATALOG_JSON: &str = include_str!("../../../assets/video_effects.json");
 
 pub struct EffectsManager {
     effects: Vec<VideoEffect>,

@@ -1,5 +1,7 @@
 use crate::assets::manager;
-use crate::assets::models::{AssetKind, AssetItem, DownloadSummary, MyInstantsSound};
+use crate::assets::models::{
+    AssetKind, AssetItem, DownloadSummary, MyInstantsSound, VfxSearchItem,
+};
 use crate::error::CliptzyError;
 use tauri::AppHandle;
 
@@ -95,6 +97,41 @@ pub async fn read_asset_audio(kind: String, id: String) -> Result<String, Cliptz
         mime,
         general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+#[tauri::command]
+pub async fn search_vfx(query: String, page: Option<u32>) -> Result<Vec<VfxSearchItem>, CliptzyError> {
+    crate::assets::vfx_source::search(&query, page.unwrap_or(1)).await
+}
+
+#[tauri::command]
+pub async fn download_vfx(
+    items: Vec<VfxSearchItem>,
+    emotions: Vec<String>,
+    app: AppHandle,
+) -> Result<DownloadSummary, CliptzyError> {
+    crate::assets::vfx_source::download_vfx(items, emotions, &app).await
+}
+
+#[tauri::command]
+pub async fn update_vfx_metadata(
+    kind: String,
+    id: String,
+    name: String,
+    key_color: String,
+    emotions: Vec<String>,
+    description: String,
+    enabled: bool,
+) -> Result<(), CliptzyError> {
+    manager::update_metadata(
+        parse_kind(&kind)?,
+        &id,
+        name,
+        key_color,
+        emotions,
+        description,
+        enabled,
+    )
 }
 
 #[tauri::command]

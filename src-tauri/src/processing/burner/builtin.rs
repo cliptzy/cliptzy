@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub enum BuiltinEffectType {
     /// Guncangan kamera dramatis (earthquake/twitch) saat teriakan atau rage
     ScreenShake,
-    /// Kilatan putih sesaat (flashbang) saat jumpscare atau vineboom punchline
+    /// Kilatan putih sesaat (flashbang) saat jumpscare atau punchline kejutan
     WhiteFlash,
     /// Desaturasi hitam-putih + vignette melingkar (efek wasted / pasrah / sedih)
     DramaticBW,

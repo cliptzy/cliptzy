@@ -685,3 +685,16 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   4. Cache hasil pencarian 30 menit di `AppData/cache/myinstants/<sha256>.json` (atomik via `.part`), jeda 300 ms per halaman, konkurensi unduh tetap ≤3.
   5. Unit test fixture HTML ditambahkan (`cargo test --lib assets::myinstants`).
 - **Verifikasi**: `cargo test --lib assets::myinstants` ✅ (1 test). `cargo check` ✅. Atribusi MyInstants di UI tetap dipertahankan.
+
+### 4.53. Katalog VFX Tanpa Hardcoded + Sumber Klip Tanpa API Key
+
+- **Problem**: 38 nama VFX di-hardcode di `video_effects.json` + `include_str!`, peta deskripsi ~39 nama dan array heuristik di `arbiter.rs`, serta contoh prompt. Tidak ada sumber unduhan VFX massal tanpa API key.
+- **Sumber terpilih**: `https://reaction-meme-server-api.vercel.app` — REST publik tanpa key: `/search?query=&media_type=video&page=&per_page=`, field `name`, `tags`, `fileExt`, `url` (MP4 Cloudinary, teruji `200 video/mp4`). Tanpa API berbayar.
+- **Solusi**:
+  1. File `src-tauri/assets/video_effects.json` dan konstanta `EFFECTS_CATALOG`/`EFFECTS_CATALOG_JSON` dihapus. `catalog::load_vfx()` mengembalikan vektor kosong bila file AppData belum ada — instalasi baru mulai tanpa VFX.
+  2. `VideoEffect` ditambah field `description`, `tags`; deskripsi arbiter sepenuhnya dari metadata katalog (`effect_description`). Peta `get_effect_semantic_description()` dihapus.
+  3. Heuristik arbiter diganti `candidate_effects(&[VideoEffect], EmotionLabel, surrender)` yang memfilter katalog berdasarkan emosi/tag/deskripsi — bukan daftar nama literal. Prompt & contoh di `ai/prompts.rs` digeneric. Test arbiter ditulis ulang dengan fixture katalog.
+  4. Modul baru [`src-tauri/src/assets/vfx_source.rs`](file:///C:/cliptzy/src-tauri/src/assets/vfx_source.rs): search + download massal (cache 30 menit, jeda 300 ms, konkurensi 3, `.part` → rename, event `vfx-download-progress`). Tag provider dipetakan ke emosi via [`assets/tags.rs`](file:///C:/cliptzy/src-tauri/src/assets/tags.rs).
+  5. Command baru `search_vfx`, `download_vfx`, `update_vfx_metadata`. UI tab VFX mendapat pencarian, unduh multi-pilih, dan editor nama/key_color/emosi/deskripsi.
+  6. Builtin 10 filter FFmpeg tetap di kode (algoritma, bukan aset).
+- **Verifikasi**: `cargo test --lib` 17/17 ✅ (termasuk test `candidate_effects` berbasis metadata), `bun run build` ✅. Grep nama efek lama di `src-tauri` = 0 hasil.

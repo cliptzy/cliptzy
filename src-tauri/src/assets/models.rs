@@ -82,3 +82,42 @@ pub struct AssetDownloadProgress {
     pub step: String,
     pub progress: f32,
 }
+
+/// Hasil pencarian dari Reaction Meme Server (tanpa API key).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VfxSearchItem {
+    pub id: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub file_ext: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VfxSearchResponse {
+    #[serde(default)]
+    pub success: bool,
+    #[serde(default)]
+    pub payload: VfxSearchPayload,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct VfxSearchPayload {
+    #[serde(default)]
+    pub results: Vec<VfxSearchItemRaw>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VfxSearchItemRaw {
+    pub id: u64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(rename = "fileExt", default)]
+    pub file_ext: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(rename = "mediaType", default)]
+    pub media_type: String,
+}

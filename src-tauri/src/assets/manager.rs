@@ -170,6 +170,8 @@ pub fn import(
         // SFX baru tidak langsung aktif agar pipeline render tidak berubah mendadak.
         enabled: kind != AssetKind::Sfx,
         source: "manual".to_string(),
+        description: String::new(),
+        tags: Vec::new(),
     };
 
     let catalog_kind = if kind == AssetKind::Sfx { AssetKind::Sfx } else { AssetKind::Vfx };
@@ -228,6 +230,31 @@ pub fn asset_path(kind: AssetKind, id: &str) -> Result<PathBuf, CliptzyError> {
         .find(|e| e.id.as_deref() == Some(id) || e.name == id || e.file == id)
         .ok_or_else(|| CliptzyError::FileNotFound(id.to_string()))?;
     Ok(effect.resolve_path())
+}
+
+pub fn update_metadata(
+    kind: AssetKind,
+    id: &str,
+    name: String,
+    key_color: String,
+    emotions: Vec<String>,
+    description: String,
+    enabled: bool,
+) -> Result<(), CliptzyError> {
+    let catalog_kind = if kind == AssetKind::Sfx { AssetKind::Sfx } else { AssetKind::Vfx };
+    let mut effects = if catalog_kind == AssetKind::Sfx {
+        catalog::load_sfx()
+    } else {
+        catalog::load_vfx()
+    };
+    let entry = find_entry(&mut effects, id)
+        .ok_or_else(|| CliptzyError::FileNotFound(id.to_string()))?;
+    entry.name = name;
+    entry.key_color = key_color;
+    entry.emotions = emotions;
+    entry.description = description;
+    entry.enabled = enabled;
+    catalog::save(catalog_kind, &effects)
 }
 
 pub fn set_emotions(kind: AssetKind, id: &str, emotions: Vec<String>) -> Result<(), CliptzyError> {

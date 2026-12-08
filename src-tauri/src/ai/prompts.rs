@@ -88,10 +88,10 @@ JSON Output Format:
     "highlight": "...",
     "recommended_publish_time": "...",
     "enriched_transcript": [
-        {{"word": "word", "start": 0.0, "end": 0.5, "emotion": "surprise", "color": "#FF0000", "voice_emotion": "angry", "score": 0.8, "video_effect_override": "vineboom"}}
+        {{"word": "word", "start": 0.0, "end": 0.5, "emotion": "surprise", "color": "#FF0000", "voice_emotion": "angry", "score": 0.8, "video_effect_override": "<nama_efek_dari_katalog>"}}
     ],
     "standalone_video_effects": [
-        {{"time": 48.5, "video_effect_override": "tyler1_scream"}}
+        {{"time": 48.5, "video_effect_override": "<nama_efek_dari_katalog>"}}
     ]
 }}
 ```"##;

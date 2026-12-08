@@ -40,6 +40,22 @@ export interface AssetDownloadProgress {
   progress: number;
 }
 
+export interface VfxSearchItem {
+  id: string;
+  name: string;
+  tags: string[];
+  file_ext: string;
+  url: string;
+}
+
+export interface VfxMetadataUpdate {
+  name: string;
+  key_color: string;
+  emotions: string[];
+  description: string;
+  enabled: boolean;
+}
+
 export const listAssets = (kind: AssetKind) =>
   invoke<AssetItem[]>("list_assets", { kind });
 
@@ -78,6 +94,18 @@ export const openAssetsFolder = (kind: AssetKind) =>
 
 export const readAssetAudio = (kind: AssetKind, id: string) =>
   invoke<string>("read_asset_audio", { kind, id });
+
+export const searchVfx = (query: string, page = 1) =>
+  invoke<VfxSearchItem[]>("search_vfx", { query, page });
+
+export const downloadVfx = (items: VfxSearchItem[], emotions: string[]) =>
+  invoke<DownloadSummary>("download_vfx", { items, emotions });
+
+export const updateVfxMetadata = (
+  kind: AssetKind,
+  id: string,
+  metadata: VfxMetadataUpdate,
+) => invoke<void>("update_vfx_metadata", { kind, id, ...metadata });
 
 const KEYWORD_EMOTIONS: Array<[RegExp, string]> = [
   [/vine.?boom|plot twist|shock|kaget|woah|terkejut|jump.?scare/i, "shock"],

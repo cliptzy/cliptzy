@@ -394,6 +394,8 @@ async fn download_one(
         // Aman: user harus mengaktifkan SFX baru secara eksplisit.
         enabled: false,
         source: "myinstants".to_string(),
+        description: item.title.clone(),
+        tags: Vec::new(),
     })
 }
 

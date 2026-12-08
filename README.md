@@ -47,7 +47,7 @@ Tab B-Roll tidak lagi ada di Settings.
   Hasil pencarian di-cache 30 menit agar tidak membanjiri situs.
   Tag emosi ditebak dari kata kunci dan bisa diubah. SFX baru **default nonaktif**;
   aktifkan toggle agar ikut dipilih AI saat render.
-- **VFX**: katalog efek greenscreen (import/hapus/toggle) dan 10 filter bawaan FFmpeg.
+- **VFX**: cari klip reaksi dari sumber komunitas tanpa API key, unduh beberapa sekaligus, lalu edit warna key/emosi/deskripsi per aset. Juga bisa import file sendiri. 10 filter kamera bawaan FFmpeg tetap tersedia terpisah.
 - **B-Roll**: import/hapus video untuk mode Split B-roll.
 
 Semua komunikasi dengan backend lewat Tauri `invoke` (`src/composables/useAssets.ts`).
