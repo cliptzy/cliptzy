@@ -34,7 +34,7 @@ Platform yang didukung updater: Windows x64 (NSIS) dan macOS arm64/Apple Silicon
    `*.app.tar.gz` + `.sig`, dan `latest.json` dengan entri
    `windows-x86_64` serta `darwin-aarch64`.
 
-Rencana implementasi lengkap ada di `UPDATER_PLAN.md`; detail teknis ada di `AGENTS.md` §4.50.
+Detail teknis ada di `AGENTS.md` §4.50.
 
 ## Manajemen aset
 
