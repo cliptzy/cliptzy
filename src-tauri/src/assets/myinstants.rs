@@ -445,6 +445,42 @@ pub async fn fetch_sfx_for_emotion(
     let emotion_lower = emotion.to_lowercase();
     let keyword = emotion_keyword(&emotion_lower);
 
+    // Pakai ulang SFX yang pernah diunduh tapi tidak muat untuk jendela sebelumnya:
+    // bila sekarang durasinya pas, cukup aktifkan kembali tanpa unduh ulang.
+    {
+        let mut existing = catalog::load_sfx();
+        let reusable_pos = existing.iter().position(|e| {
+            e.emotions.iter().any(|emo| emo.eq_ignore_ascii_case(&emotion_lower))
+                && e.resolve_path().exists()
+                && e.duration() <= max_duration + 0.25
+        });
+        if let Some(pos) = reusable_pos {
+            let reused_id = existing[pos].id.clone().unwrap_or_default();
+            let reused_name = existing[pos].name.clone();
+            existing[pos].enabled = true;
+            let payload = serde_json::json!({
+                "id": reused_id,
+                "title": reused_name,
+                "emotion": emotion_lower,
+                "max_duration": max_duration,
+                "reused": true,
+            })
+            .to_string();
+            catalog::save(AssetKind::Sfx, &existing)?;
+            queue_insert(
+                &format!("myinstants:{}", reused_id),
+                keyword,
+                "done",
+                &payload,
+            );
+            log::info!(
+                "SFX on-demand memakai ulang '{}' yang sudah tersimpan",
+                reused_name
+            );
+            return Ok(1);
+        }
+    }
+
     let candidates = search(keyword, 1).await?;
     let existing = catalog::load_sfx();
     let existing_ids: HashSet<&str> = existing
@@ -489,12 +525,22 @@ pub async fn fetch_sfx_for_emotion(
                     );
                     return Ok(1);
                 }
-                // Terlalu panjang: jangan disimpan.
-                let dest = sfx_dir()?.join(&file);
-                let _ = std::fs::remove_file(&dest);
-                queue_insert(&queue_id, keyword, "failed", &payload);
-                log::debug!(
-                    "SFX on-demand '{}' terlalu panjang ({:.2}s > {:.2}s), dilewati",
+                // Terlalu panjang untuk klip ini: tetap disimpan (nonaktif) —
+                // bisa dipakai ulang nanti untuk jendela yang lebih panjang.
+                entry.enabled = false;
+                let mut catalog_entries = catalog::load_sfx();
+                catalog_entries.retain(|e| e.id.as_deref() != Some(item.id.as_str()));
+                catalog_entries.push(entry);
+                catalog::save(AssetKind::Sfx, &catalog_entries)?;
+                let stored_payload = serde_json::json!({
+                    "id": item.id, "title": item.title, "mp3": item.mp3,
+                    "emotion": emotion_lower, "max_duration": max_duration,
+                    "duration": duration, "note": "too_long_stored",
+                })
+                .to_string();
+                queue_insert(&queue_id, keyword, "done", &stored_payload);
+                log::info!(
+                    "SFX on-demand '{}' terlalu panjang ({:.2}s > {:.2}s), tetap disimpan (nonaktif)",
                     item.title, duration, max_duration
                 );
             }
