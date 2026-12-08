@@ -724,3 +724,13 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   5. `candidate_effects()` kini sadar-durasi: kandidat yang muat jendela segmen diurutkan lebih dulu (paling pas = durasi terbesar yang masih muat). Jalur AI membatasi `end_time` SFX ke ujung segmennya.
   6. Render: `apply_sfx_audio()` kini menyisipkan `atrim` sepanjang segmen sebelum `adelay`, sehingga SFX yang terpaksa lebih panjang tidak bocor ke audio berikutnya.
 - **Verifikasi**: `cargo test --lib` 18/18 ✅ (termasuk test urutan durasi `candidate_effects_prefers_fitting_duration`), `bun run build` ✅. Uji manual GUI (klip nyata → SFX baru terunduh & terpakai) masih perlu dilakukan pengguna.
+
+### 4.56. Peningkatan Logging: Rotasi, Panic Hook, Level Runtime
+
+- **Konteks**: Logging file sudah ada (`tauri-plugin-log` → `logs/cliptzy.log`), tetapi level terkunci `Info` (debug terfilter), rotasi bawaan hanya ±40 KB × 1 file, dan panic tidak ter-log.
+- **Solusi**:
+  1. Rotasi diperbesar: `max_file_size(5_000_000)` + `RotationStrategy::KeepSome(5)`.
+  2. Level runtime: static `LOG_LEVEL: AtomicU8` di `lib.rs`; builder memakai `.level(Trace)` + `.filter()` atomik agar perubahan berlaku tanpa restart. Command baru `get_log_level`/`set_log_level` di `commands/system.rs` (tersimpan di tabel `settings` key `log_level`, dibaca ulang saat startup).
+  3. `install_panic_hook()`: panic ditulis via `log::error!` (`PANIC di file:line:col: payload` + backtrace) sekaligus `eprintln!` untuk terminal dev.
+  4. UI: pemilih level (Error/Warning/Info/Debug/Trace) dan tombol **Buka Folder Log** di tab Settings → Database (`open_logs_folder`).
+- **Verifikasi**: `cargo check` ✅, `bun run build` ✅.

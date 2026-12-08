@@ -1,3 +1,39 @@
+/// Level log saat ini: error | warn | info | debug | trace.
+#[tauri::command]
+pub fn get_log_level() -> String {
+    crate::log_level_name(crate::LOG_LEVEL.load(std::sync::atomic::Ordering::Relaxed)).to_string()
+}
+
+/// Ubah level log runtime (tanpa restart) dan simpan ke DB untuk startup berikutnya.
+#[tauri::command]
+pub fn set_log_level(level: String) -> Result<(), String> {
+    let value = crate::parse_log_level(&level);
+    crate::LOG_LEVEL.store(value, std::sync::atomic::Ordering::SeqCst);
+
+    let canonical = crate::log_level_name(value).to_string();
+    let raw = serde_json::to_string(&canonical).unwrap_or(canonical.clone());
+    crate::db::with(|conn| {
+        conn.execute(
+            "INSERT INTO settings(key,value_json,updated_at) VALUES('log_level',?1,?2)
+             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+            rusqlite::params![raw, crate::db::now_millis()],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?;
+
+    log::info!("Level log diubah ke {}", canonical);
+    Ok(())
+}
+
+/// Buka folder log aplikasi di file explorer.
+#[tauri::command]
+pub fn open_logs_folder() -> Result<(), String> {
+    let dir = crate::paths::app_data_dir().join("logs");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    opener::open(&dir).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_system_metrics() -> crate::monitor::ProcessMetrics {
     crate::monitor::get_system_metrics()

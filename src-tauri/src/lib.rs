@@ -23,9 +23,54 @@ pub mod uploaders;
 pub mod utils;
 pub mod video;
 
+use rusqlite::OptionalExtension;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
+
+/// Level log runtime (Error=1 .. Trace=5). Default Info (3).
+/// Diubah lewat command `set_log_level` tanpa restart; nilai awal dibaca dari DB.
+pub static LOG_LEVEL: AtomicU8 = AtomicU8::new(3);
+
+pub fn parse_log_level(value: &str) -> u8 {
+    match value.trim().to_lowercase().as_str() {
+        "error" => 1,
+        "warn" => 2,
+        "debug" => 4,
+        "trace" => 5,
+        _ => 3,
+    }
+}
+
+pub fn log_level_name(value: u8) -> &'static str {
+    match value {
+        1 => "error",
+        2 => "warn",
+        4 => "debug",
+        5 => "trace",
+        _ => "info",
+    }
+}
+
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "?".to_string());
+        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            s.to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "unknown panic".to_string()
+        };
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        log::error!("PANIC di {}: {}\n{}", location, payload, backtrace);
+        eprintln!("PANIC di {}: {}", location, payload);
+    }));
+}
 
 pub struct AppState {
     pub cancel_token: Mutex<Option<CancellationToken>>,
@@ -34,6 +79,8 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_panic_hook();
+
     // Set up PATH environment variables for dependencies
     deps::manager::setup_env();
 
@@ -42,7 +89,21 @@ pub fn run() {
     std::fs::create_dir_all(&logs_dir).ok();
 
     if let Err(e) = db::init(&app_dir.join("cliptzy.sqlite3")) {
-        log::error!("Gagal menginisialisasi database: {}", e);
+        eprintln!("Gagal menginisialisasi database: {}", e);
+    }
+
+    // Level awal dari DB (diubah lewat Settings → Database → Level Log).
+    if let Ok(Some(raw)) = db::with(|conn| {
+        Ok(conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key='log_level'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?)
+    }) {
+        let cleaned = raw.trim().trim_matches('"');
+        LOG_LEVEL.store(parse_log_level(cleaned), Ordering::SeqCst);
     }
 
     tauri::Builder::default()
@@ -56,7 +117,20 @@ pub fn run() {
                     }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
                 ])
-                .level(log::LevelFilter::Info)
+                // Fern mengizinkan sampai Trace; filter atomik di bawah yang membatasi.
+                .level(log::LevelFilter::Trace)
+                .filter(|metadata| {
+                    let value = match metadata.level() {
+                        log::Level::Error => 1,
+                        log::Level::Warn => 2,
+                        log::Level::Info => 3,
+                        log::Level::Debug => 4,
+                        log::Level::Trace => 5,
+                    };
+                    value <= LOG_LEVEL.load(Ordering::Relaxed)
+                })
+                .max_file_size(5_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
                 .build(),
         )
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -85,6 +159,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::system::get_log_level,
+            commands::system::set_log_level,
+            commands::system::open_logs_folder,
             commands::system::get_system_metrics,
             commands::system::check_system_specs,
             commands::system::exit_app,
