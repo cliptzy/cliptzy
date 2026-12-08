@@ -34,11 +34,11 @@ Kriteria pemilihan pengganti:
 |---|---|---|---|
 | `face` | SeetaFace (rustface) | **YuNet 2023mar** (OpenCV Zoo, ONNX, 75 rb param) | WIDER Face AP 0,834/0,824/0,708; <1 MB; output 5 landmark; jauh lebih baik di wajah kecil/teroklusi. |
 | `voice` | Wav2Vec2 SUPERB (4 kelas) | **emotion2vec+ base** (ONNX komunitas `pankotaro/emotion2vec-plus-base-onnx`) | Dilatih 4.788 jam speech emosi pseudo-labeled lintas bahasa; 9 kelas (termasuk fearful/disgusted/surprised); ~90M param. |
-| `visual` | ViT FER2013-only (71,55%) | **ViT multi-dataset** (`jihedjabnoun/vit-face-emotion-recognition`: EmoSet+FER2013+RAF-DB+RAVDESS, F1 makro 0,825) — konversi ONNX sendiri | Wajah nyata beragam; arsitektur sama ViT-Base 224×224 → migrasi kecil; probabilitas diharapkan lebih terkalibrasi (mengurangi kebutuhan hack margin). Cadangan: `deanngkl/vit-tiny-fer` bila ukuran/latensi bermasalah. |
+| `visual` | ViT FER2013-only (71,55%) | **ViT multi-dataset** (`jihedjabnoun/vit-face-emotion-recognition`: EmoSet+FER2013+RAF-DB+RAVDESS, F1 makro 0,825). ONNX sudah tersedia di `onnx-community/vit-face-emotion-recognition-ONNX` (`onnx/model.onnx` fp32 343 MB + varian int8 87 MB) — **tidak perlu konversi/hosting sendiri** | Wajah nyata beragam; arsitektur sama ViT-Base 224×224 → migrasi kecil; probabilitas diharapkan lebih terkalibrasi (mengurangi kebutuhan hack margin). Cadangan: `deanngkl/vit-tiny-fer` bila ukuran/latensi bermasalah. |
 | `audio` | AST 45,9 mAP + mel manual | **Dasheng-base AudioSet classifier** (49,7 mAP) — export ONNX sendiri dari checkpoint Zenodo | Input waveform mentah 16 kHz → pipeline mel manual dihapus total; resolusi per detik (bukan per chunk 10 dtk) menyatu dengan bucket 1 detik. |
 | `text` | MiniLM tanaos 8 kelas (~180 MB) | **`Zeolit/lettuce-thymos-26m-v1`** (int8 ONNX 28 MB, 22 bahasa incl. Indonesia, 28 label GoEmotions → grouping Ekman) | 6× lebih kecil, label granular, sudah int8. Cadangan bila tokenizer tidak kompatibel: `Horizon-Labs/multilingual-emotions-small` (mmBERT, ada tokenizer.json + ONNX resmi). |
 
-Model yang **diexport sendiri** (visual, audio, dan mungkin voice bila repo komunitas hanya fp32 besar): file ONNX di-host sebagai aset GitHub Release tag **`models-v1`** di repo `cliptzy/cliptzy` (tag tidak cocok pola `v*` di `release.yml`, jadi tidak memicu workflow rilis aplikasi). URL registry menunjuk ke aset tersebut. Model dengan ONNX upstream resmi (YuNet, thymos) menaut langsung ke upstream.
+Model yang **diexport sendiri** (audio Dasheng, dan mungkin voice bila repo komunitas hanya fp32 besar): file ONNX di-host sebagai aset GitHub Release tag **`models-v1`** di repo `cliptzy/cliptzy` (tag tidak cocok pola `v*` di `release.yml`, jadi tidak memicu workflow rilis aplikasi). URL registry menunjuk ke aset tersebut. Model dengan ONNX upstream/komunitas resmi (YuNet, thymos, visual onnx-community) menaut langsung ke upstream.
 
 ## 3. Fase Implementasi
 
@@ -71,7 +71,7 @@ Model yang **diexport sendiri** (visual, audio, dan mungkin voice bila repo komu
 
 ### P3 — Visual: FER2013-only → ViT multi-dataset
 
-- Konversi `jihedjabnoun/vit-face-emotion-recognition` (safetensors) ke ONNX via `optimum`/`torch.onnx.export`; simpan sebagai `visual_m2.onnx`, upload ke GitHub Release `models-v1`.
+- ONNX sudah tersedia di `onnx-community/vit-face-emotion-recognition-ONNX` (hasil konversi otomatis model yang sama): pakai `onnx/model.onnx` (fp32) sebagai default; varian `onnx/model_int8.onnx` (87 MB) dipertimbangkan bila RAM/latensi bermasalah. Registry menaut langsung ke repo tersebut — tidak perlu konversi/hosting.
 - Sesuaikan di [`visual.rs`](src-tauri/src/analysis/visual.rs):
   - Urutan label dari `id2label` model baru (verifikasi P0; diperkirakan Anger/Disgust/Fear/Happiness/Neutral/Sadness/Surprise).
   - Normalisasi sesuai preprocessing model baru (kemungkinan ImageNet mean/std, bukan 0,5 generik seperti model sekarang — verifikasi P0 adalah gerbangnya).
