@@ -1,5 +1,6 @@
 use crate::config::models::AIConfig;
 use crate::error::CliptzyError;
+use rusqlite::OptionalExtension;
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -53,28 +54,43 @@ pub fn sanitize_cache_token(value: &str) -> String {
         .collect()
 }
 
+/// Cache pipeline disimpan di SQLite (`cache_entries`), bukan file JSON.
+/// Signature lama dipertahankan agar pemanggil di `clip/*` tidak berubah.
 pub fn read_json_cache<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    if !path.exists() {
-        return None;
-    }
-    let content = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&content) {
+    let key = path.to_string_lossy().to_string();
+    let raw: String = crate::db::with(|conn| {
+        Ok(conn.query_row(
+            "SELECT payload_json FROM cache_entries
+             WHERE cache_key=?1 AND (expires_at IS NULL OR expires_at > ?2)",
+            rusqlite::params![key, crate::db::now_millis()],
+            |row| row.get(0),
+        )
+        .optional()?)
+    })
+    .ok()??;
+
+    match serde_json::from_str(&raw) {
         Ok(value) => Some(value),
         Err(e) => {
-            log::warn!("Cache rusak di {:?}, akan diabaikan: {}", path, e);
+            log::warn!("Cache rusak untuk {:?}, akan diabaikan: {}", path, e);
             None
         }
     }
 }
 
 pub fn write_json_cache<T: Serialize>(path: &Path, value: &T) -> Result<(), CliptzyError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let content = serde_json::to_string_pretty(value)?;
-    std::fs::write(path, content).map_err(CliptzyError::from)?;
-    log::info!("Cache disimpan ke {:?}", path);
-    Ok(())
+    let key = path.to_string_lossy().to_string();
+    let content = serde_json::to_string(value)?;
+    crate::db::with(|conn| {
+        conn.execute(
+            "INSERT INTO cache_entries(cache_key,kind,payload_json,created_at)
+             VALUES(?1,'pipeline',?2,?3)
+             ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json,
+                created_at=excluded.created_at",
+            rusqlite::params![key, content, crate::db::now_millis()],
+        )?;
+        Ok(())
+    })
 }
 
 pub fn is_fingerprint_valid(cached: &FileFingerprint, source_path: &Path) -> bool {

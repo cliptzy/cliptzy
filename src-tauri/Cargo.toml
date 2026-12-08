@@ -65,6 +65,7 @@ tauri-plugin-store = "2.4.4"
 rig-core = "0.42.0"
 tokenizers = "0.23.2"
 scraper = "0.29"
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 ort = { version = "2.0.0-rc.15", features = ["directml"] }

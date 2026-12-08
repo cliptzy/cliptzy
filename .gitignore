@@ -63,6 +63,10 @@ Thumbs.db
 # Application Data & Runtime
 # =========================
 output/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.bak
 assets/sfx/
 assets/sfx.json
 assets/video_effects/

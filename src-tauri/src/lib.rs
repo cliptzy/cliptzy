@@ -6,6 +6,7 @@ pub mod channels;
 pub mod commands;
 pub mod config;
 pub mod constants;
+pub mod db;
 pub mod deps;
 pub mod error;
 pub mod face;
@@ -39,6 +40,10 @@ pub fn run() {
     let app_dir = paths::app_data_dir();
     let logs_dir = app_dir.join("logs");
     std::fs::create_dir_all(&logs_dir).ok();
+
+    if let Err(e) = db::init(&app_dir.join("cliptzy.sqlite3")) {
+        log::error!("Gagal menginisialisasi database: {}", e);
+    }
 
     tauri::Builder::default()
         .plugin(
@@ -104,6 +109,15 @@ pub fn run() {
             commands::assets::search_vfx,
             commands::assets::download_vfx,
             commands::assets::update_vfx_metadata,
+            commands::database::list_job_history,
+            commands::database::database_info,
+            commands::database::list_tables,
+            commands::database::export_database,
+            commands::database::import_database,
+            commands::database::vacuum_database,
+            commands::database::clear_cache,
+            commands::database::get_setting,
+            commands::database::set_setting,
             commands::ai::list_onnx_models,
             commands::ai::download_onnx_model,
             commands::ai::delete_onnx_model,

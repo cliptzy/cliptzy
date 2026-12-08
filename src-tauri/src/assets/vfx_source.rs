@@ -7,7 +7,7 @@ use crate::assets::tags::tags_to_emotions;
 use crate::error::CliptzyError;
 use crate::processing::effects::VideoEffect;
 use futures_util::StreamExt;
-use sha2::{Digest, Sha256};
+use rusqlite::OptionalExtension;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -51,35 +51,44 @@ fn slug(value: &str) -> String {
     cleaned.trim().replace(' ', "_").to_lowercase()
 }
 
-fn cache_path(query: &str, page: u32) -> PathBuf {
-    let key = format!("vfx|{}|{}", query.to_lowercase(), page);
-    let digest = Sha256::digest(key.as_bytes());
-    let hash: String = digest.iter().map(|byte| format!("{:02x}", byte)).collect();
-    crate::paths::app_data_dir()
-        .join("cache")
-        .join("vfx")
-        .join(format!("{}.json", hash))
+fn cache_key(query: &str, page: u32) -> String {
+    format!("vfx:{}:{}", query.to_lowercase(), page)
 }
 
 fn read_cache(query: &str, page: u32) -> Option<Vec<VfxSearchItem>> {
-    let path = cache_path(query, page);
-    let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
-    if modified.elapsed().ok()? > CACHE_TTL {
-        return None;
+    let key = cache_key(query, page);
+    let row: (String, Option<i64>) = crate::db::with(|conn| {
+        Ok(conn.query_row(
+            "SELECT payload_json, expires_at FROM cache_entries WHERE cache_key=?1",
+            rusqlite::params![key],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+    })
+    .ok()??;
+    if let Some(expires) = row.1 {
+        if crate::db::now_millis() > expires {
+            return None;
+        }
     }
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    serde_json::from_str(&row.0).ok()
 }
 
 fn write_cache(query: &str, page: u32, items: &[VfxSearchItem]) {
-    let path = cache_path(query, page);
-    if let Some(parent) = path.parent() {
-        if std::fs::create_dir_all(parent).is_err() {
-            return;
-        }
-    }
-    let temp = path.with_extension("json.part");
-    if std::fs::write(&temp, serde_json::to_string_pretty(items).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(&temp, &path);
+    let key = cache_key(query, page);
+    let payload = serde_json::to_string(items).unwrap_or_default();
+    let expires = crate::db::now_millis() + CACHE_TTL.as_millis() as i64;
+    if let Err(e) = crate::db::with(|conn| {
+        conn.execute(
+            "INSERT INTO cache_entries(cache_key,kind,payload_json,created_at,expires_at)
+             VALUES(?1,'vfx_search',?2,?3,?4)
+             ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json,
+                created_at=excluded.created_at, expires_at=excluded.expires_at",
+            rusqlite::params![key, payload, crate::db::now_millis(), expires],
+        )?;
+        Ok(())
+    }) {
+        log::warn!("Gagal menulis cache VFX: {}", e);
     }
 }
 

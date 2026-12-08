@@ -698,3 +698,17 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   5. Command baru `search_vfx`, `download_vfx`, `update_vfx_metadata`. UI tab VFX mendapat pencarian, unduh multi-pilih, dan editor nama/key_color/emosi/deskripsi.
   6. Builtin 10 filter FFmpeg tetap di kode (algoritma, bukan aset).
 - **Verifikasi**: `cargo test --lib` 17/17 ✅ (termasuk test `candidate_effects` berbasis metadata), `bun run build` ✅. Grep nama efek lama di `src-tauri` = 0 hasil.
+
+### 4.54. Sentralisasi State ke SQLite
+
+- **Problem**: State tersebar di `config.json`, `assets/*.json`, cache `myinstants`/`vfx`, `jobs/*/cache/*.json`, dan job history `tauri-plugin-store`. Sulit di-query dan bisa diedit di luar.
+- **Solusi**:
+  1. Dependency `rusqlite 0.43` (bundled). Modul baru [`src-tauri/src/db/mod.rs`](file:///C:/cliptzy/src-tauri/src/db/mod.rs) + `migrations.sql`: tabel `settings`, `assets`, `asset_emotions`, `jobs`, `cache_entries`, `download_queue`; WAL + `busy_timeout`.
+  2. File media tetap di disk; DB menyimpan `file_path` + metadata.
+  3. `AppConfig::load/save()` kini dari/ke DB dengan mirror memory `OnceLock<RwLock>`; `config.json` lama dimigrasi sekali dan disimpan sebagai `config.json.bak`.
+  4. Katalog SFX/VFX di `assets/catalog.rs` baca/tulis tabel `assets` (termasuk helper `find_matching(kind, emotion, max_duration)` untuk on-demand SFX). File JSON lama hanya dibaca saat migrasi pertama (guard: hanya bila tabel kosong).
+  5. `orchestrator/job_cache.rs`: `read_json_cache`/`write_json_cache` kini ke `cache_entries` dengan signature lama dipertahankan. Cache pencarian MyInstants/VFX juga ke DB.
+  6. Job history pindah ke tabel `jobs`; frontend `useJobHistory.ts` kini memanggil command `list_job_history` (bukan plugin-store).
+  7. Command admin [`commands/database.rs`](file:///C:/cliptzy/src-tauri/src/commands/database.rs): `database_info`, `list_tables`, `export_database` (VACUUM INTO), `import_database`, `vacuum_database`, `clear_cache`, `get_setting`/`set_setting`. UI tab **Database** di Settings.
+- **Catatan**: Query async lewat `spawn_blocking`; `MutexGuard` tidak pernah ditahan lintas `.await`. File DB lokal: `cliptzy.sqlite3` (+ `-wal`/`-shm`), masuk `.gitignore`.
+- **Verifikasi**: `cargo check` ✅, `cargo test --lib` 17/17 ✅, `bun run build` ✅. `bun tauri dev` sukses: `cliptzy.sqlite3` terbuat, migrasi terbukti (`config.json.bak` terbuat, tabel `settings=1`, `assets`, `cache_entries` terisi).

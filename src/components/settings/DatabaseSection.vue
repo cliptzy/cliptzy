@@ -1,0 +1,152 @@
+<template>
+  <div class="bg-base-100 border border-neutral p-6 flex flex-col gap-5 rounded-none">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-black text-base-content tracking-wide flex items-center gap-2">
+        <IconDatabase class="w-5 h-5" /> Database
+      </h2>
+      <CButton variant="ghost" size="sm" :loading="loading" @click="refresh">Refresh</CButton>
+    </div>
+
+    <p class="text-xs text-secondary">
+      Semua konfigurasi, aset, cache, dan riwayat tersimpan terpusat di SQLite.
+      File media (MP3/MP4) tetap di folder aset; database hanya menyimpan path & metadata.
+    </p>
+
+    <div v-if="info" class="bg-base-200 border border-neutral p-3 rounded-none flex flex-col gap-1">
+      <span class="text-[10px] uppercase font-bold text-secondary tracking-wider">Lokasi database</span>
+      <span class="font-mono text-xs text-base-content break-all">{{ info.path }}</span>
+      <span class="font-mono text-xs text-secondary">{{ formatSize(info.size_bytes) }}</span>
+    </div>
+
+    <div v-if="tables.length" class="flex flex-col gap-1">
+      <span class="text-[10px] uppercase font-bold text-secondary tracking-wider">Tabel</span>
+      <div
+        v-for="table in tables"
+        :key="table.name"
+        class="flex items-center justify-between bg-base-200/50 border border-neutral px-3 py-2 rounded-none"
+      >
+        <span class="text-xs font-bold text-base-content font-mono">{{ table.name }}</span>
+        <span class="text-xs text-secondary font-mono">{{ table.count }} baris</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <CButton size="sm" :loading="busy" @click="onExport">Export Database</CButton>
+      <CButton variant="secondary" size="sm" :loading="busy" @click="onImport">Import Database</CButton>
+      <CButton variant="secondary" size="sm" :loading="busy" @click="onVacuum">Vacuum (Optimalkan)</CButton>
+      <CButton variant="danger-soft" size="sm" :loading="busy" @click="onClearCache">Bersihkan Cache</CButton>
+    </div>
+
+    <p class="text-[10px] text-secondary">
+      Export membuat salinan penuh database. Import mengganti seluruh isi database saat ini —
+      export dulu untuk cadangan.
+    </p>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import IconDatabase from "~icons/lucide/database";
+import { useAppStore } from "../../stores/app";
+import {
+  clearCache,
+  databaseInfo,
+  exportDatabase,
+  importDatabase,
+  listTables,
+  vacuumDatabase,
+  type DatabaseInfo,
+  type TableInfo,
+} from "../../composables/useDatabase";
+
+const appStore = useAppStore();
+const info = ref<DatabaseInfo | null>(null);
+const tables = ref<TableInfo[]>([]);
+const loading = ref(false);
+const busy = ref(false);
+
+const refresh = async () => {
+  loading.value = true;
+  try {
+    [info.value, tables.value] = await Promise.all([databaseInfo(), listTables()]);
+  } catch (error) {
+    appStore.addToast({ title: "Gagal memuat database", message: String(error), type: "error" });
+  } finally {
+    loading.value = false;
+  }
+};
+
+const onExport = async () => {
+  const destination = await save({
+    title: "Export Database Cliptzy",
+    defaultPath: "cliptzy-backup.sqlite3",
+    filters: [{ name: "SQLite", extensions: ["sqlite3"] }],
+  });
+  if (!destination) return;
+  busy.value = true;
+  try {
+    await exportDatabase(destination);
+    appStore.addToast({ title: "Database diexport", message: destination, type: "success" });
+    await refresh();
+  } catch (error) {
+    appStore.addToast({ title: "Export gagal", message: String(error), type: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const onImport = async () => {
+  const selected = await open({
+    title: "Pilih Database untuk Diimport",
+    multiple: false,
+    filters: [{ name: "SQLite", extensions: ["sqlite3"] }],
+  });
+  if (!selected || typeof selected !== "string") return;
+  busy.value = true;
+  try {
+    await importDatabase(selected);
+    appStore.addToast({ title: "Database diimport", message: "Restart aplikasi disarankan.", type: "success" });
+    await refresh();
+  } catch (error) {
+    appStore.addToast({ title: "Import gagal", message: String(error), type: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const onVacuum = async () => {
+  busy.value = true;
+  try {
+    await vacuumDatabase();
+    appStore.addToast({ title: "Vacuum selesai", message: "Database dioptimalkan.", type: "success" });
+    await refresh();
+  } catch (error) {
+    appStore.addToast({ title: "Vacuum gagal", message: String(error), type: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const onClearCache = async () => {
+  busy.value = true;
+  try {
+    const removed = await clearCache();
+    appStore.addToast({
+      title: "Cache dibersihkan",
+      message: `${removed} entri dihapus.`,
+      type: "success",
+    });
+    await refresh();
+  } catch (error) {
+    appStore.addToast({ title: "Gagal membersihkan cache", message: String(error), type: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const formatSize = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+onMounted(refresh);
+</script>

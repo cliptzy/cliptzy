@@ -52,3 +52,14 @@ Tab B-Roll tidak lagi ada di Settings.
 
 Semua komunikasi dengan backend lewat Tauri `invoke` (`src/composables/useAssets.ts`).
 Suara berasal dari MyInstants.com — kredit untuk MyInstants dan proyek API terkait.
+
+## Database
+
+Konfigurasi, katalog aset, cache, dan riwayat job tersimpan terpusat di SQLite
+(`cliptzy.sqlite3` di folder data aplikasi) — file media (MP3/MP4) tetap di disk,
+database hanya menyimpan path & metadata. Perubahan hanya lewat aplikasi;
+tidak perlu (dan tidak lagi didukung) mengedit JSON secara manual.
+
+Di Settings → **Database** tersedia export/import, vacuum, dan pembersihan cache.
+Saat pertama kali berjalan, `config.json` lama dimigrasi otomatis dan disimpan
+sebagai `config.json.bak`.

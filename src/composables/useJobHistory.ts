@@ -1,5 +1,5 @@
 import { ref, onMounted, onUnmounted } from 'vue';
-import { load } from '@tauri-apps/plugin-store';
+import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export interface JobHistory {
@@ -22,12 +22,9 @@ export function useJobHistory() {
     isLoading.value = true;
     error.value = null;
     try {
-      const store = await load('history.json', { autoSave: false });
-      const entries = await store.entries();
-      
-      jobs.value = entries
-        .map(([_, value]) => value as JobHistory)
-        .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+      // Job history sekarang tersimpan di SQLite (bukan file JSON).
+      const rows = await invoke<JobHistory[]>('list_job_history');
+      jobs.value = [...rows].sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
     } catch (err: any) {
       console.error("Gagal memuat history:", err);
       error.value = err.message || "Failed to load history";

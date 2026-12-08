@@ -1,3 +1,4 @@
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -136,49 +137,57 @@ pub struct AppConfig {
     pub compilation: CompilationConfig,
 }
 
+/// Mirror memory konfigurasi. SQLite tetap source of truth, tetapi ratusan
+/// call site sinkron tidak boleh melakukan I/O DB di hot path.
+static CONFIG_CACHE: std::sync::OnceLock<std::sync::RwLock<AppConfig>> =
+    std::sync::OnceLock::new();
+
 impl AppConfig {
     pub fn load() -> Result<Self, crate::error::CliptzyError> {
-        let app_dir = crate::paths::app_data_dir();
-        let config_path = app_dir.join("config.json");
-
-        if !config_path.exists() {
-            log::info!(
-                "config.json tidak ditemukan di {:?}, menggunakan nilai default.",
-                config_path
-            );
-            return Ok(Self::default());
+        if let Some(cache) = CONFIG_CACHE.get() {
+            return cache
+                .read()
+                .map(|value| value.clone())
+                .map_err(|e| crate::error::CliptzyError::Internal(e.to_string()));
         }
 
-        log::info!("Membaca konfigurasi dari {:?}", config_path);
-        let content = std::fs::read_to_string(&config_path)?;
-        match serde_json::from_str(&content) {
-            Ok(config) => {
-                log::info!("Berhasil memuat konfigurasi.");
-                Ok(config)
-            }
-            Err(e) => {
-                log::warn!(
-                    "Gagal parsing config.json: {}. Menggunakan fallback default.",
-                    e
-                );
-                // Return default on parse failure to prevent UI breaking completely
-                Ok(Self::default())
-            }
-        }
+        let value: Option<String> = crate::db::with(|conn| {
+            Ok(conn.query_row(
+                "SELECT value_json FROM settings WHERE key='app_config'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?)
+        })
+        .unwrap_or(None);
+
+        let config: AppConfig = value
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+
+        let cache = CONFIG_CACHE.get_or_init(|| std::sync::RwLock::new(config.clone()));
+        cache
+            .read()
+            .map(|value| value.clone())
+            .map_err(|e| crate::error::CliptzyError::Internal(e.to_string()))
     }
 
     pub fn save(&self) -> Result<(), crate::error::CliptzyError> {
-        let app_dir = crate::paths::app_data_dir();
-        if let Err(e) = std::fs::create_dir_all(&app_dir) {
-            log::error!("Gagal membuat direktori data aplikasi {:?}: {}", app_dir, e);
-        }
+        let raw = serde_json::to_string_pretty(self)?;
+        crate::db::with(|conn| {
+            conn.execute(
+                "INSERT INTO settings(key,value_json,updated_at) VALUES('app_config',?1,?2)
+                 ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+                rusqlite::params![raw, crate::db::now_millis()],
+            )?;
+            Ok(())
+        })?;
 
-        let config_path = app_dir.join("config.json");
-        log::info!("Menyimpan konfigurasi ke {:?}", config_path);
-
-        let content = serde_json::to_string_pretty(self)?;
-        std::fs::write(&config_path, content)?;
-        log::info!("Konfigurasi berhasil disimpan.");
+        let cache = CONFIG_CACHE.get_or_init(|| std::sync::RwLock::new(self.clone()));
+        let mut guard = cache
+            .write()
+            .map_err(|e| crate::error::CliptzyError::Internal(e.to_string()))?;
+        *guard = self.clone();
         Ok(())
     }
 }

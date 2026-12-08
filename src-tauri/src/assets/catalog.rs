@@ -1,61 +1,197 @@
 use crate::assets::models::AssetKind;
-use crate::processing::effects::VideoEffect;
-use std::path::PathBuf;
+use crate::error::CliptzyError;
+use crate::processing::effects::{probe_duration, VideoEffect};
+use rusqlite::params;
 
-fn assets_dir() -> PathBuf {
-    crate::paths::app_data_dir().join("assets")
-}
-
-pub fn catalog_path(kind: AssetKind) -> PathBuf {
+fn kind_str(kind: AssetKind) -> &'static str {
     match kind {
-        AssetKind::Sfx => assets_dir().join("sfx.json"),
-        AssetKind::Vfx => assets_dir().join("video_effects.json"),
-        AssetKind::Broll => assets_dir().join("broll.json"),
+        AssetKind::Sfx => "sfx",
+        AssetKind::Vfx => "vfx",
+        AssetKind::Broll => "broll",
     }
 }
 
-fn read_catalog(path: &PathBuf) -> Option<Vec<VideoEffect>> {
-    if !path.exists() {
-        return None;
-    }
-    let raw = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str::<Vec<VideoEffect>>(&raw) {
-        Ok(list) => Some(list),
+fn load(kind: AssetKind) -> Vec<VideoEffect> {
+    let result = crate::db::with(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, file_path, key_color, description, tags_json, source, enabled
+             FROM assets WHERE kind=?1 ORDER BY name",
+        )?;
+        let rows = stmt.query_map(params![kind_str(kind)], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, i64>(7)?,
+            ))
+        })?;
+
+        let mut effects = Vec::new();
+        for row in rows {
+            let (id, name, file_path, key_color, description, tags_json, source, enabled) = row?;
+            let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+            let mut emo_stmt = conn.prepare(
+                "SELECT emotion FROM asset_emotions WHERE asset_id=?1 ORDER BY emotion",
+            )?;
+            let emotions: Vec<String> = emo_stmt
+                .query_map(params![id.clone()], |r| r.get::<_, String>(0))?
+                .flatten()
+                .collect();
+
+            let file = std::path::Path::new(&file_path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| name.clone());
+            effects.push(VideoEffect {
+                name,
+                file,
+                effect_type: kind_str(kind).to_string(),
+                key_color,
+                audio_filter: String::new(),
+                emotions,
+                id: Some(id),
+                enabled: enabled != 0,
+                source,
+                description,
+                tags,
+            });
+        }
+        Ok(effects)
+    });
+
+    match result {
+        Ok(effects) => effects,
         Err(e) => {
-            log::warn!("Katalog {:?} rusak, memakai fallback: {}", path, e);
-            None
+            log::warn!("Gagal memuat katalog {:?} dari DB: {}", kind, e);
+            Vec::new()
         }
     }
 }
 
-fn write_catalog(path: &PathBuf, effects: &[VideoEffect]) -> Result<(), crate::error::CliptzyError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let temp = path.with_extension("json.part");
-    std::fs::write(&temp, serde_json::to_string_pretty(effects)?)?;
-    std::fs::rename(&temp, path)?;
-    Ok(())
-}
-
-/// Katalog VFX efektif. Tidak ada katalog bawaan: instalasi baru mulai kosong
-/// dan diisi lewat download/import di halaman Assets.
-pub fn load_vfx() -> Vec<VideoEffect> {
-    read_catalog(&catalog_path(AssetKind::Vfx)).unwrap_or_default()
-}
-
-/// Katalog SFX buatan user (MyInstants / import manual).
-pub fn load_sfx() -> Vec<VideoEffect> {
-    read_catalog(&catalog_path(AssetKind::Sfx)).unwrap_or_default()
-}
-
-pub fn save(kind: AssetKind, effects: &[VideoEffect]) -> Result<(), crate::error::CliptzyError> {
-    write_catalog(&catalog_path(kind), effects)
-}
-
-/// Semua efek aktif yang dipakai AI arbiter (VFX + SFX).
+/// Semua efek aktif (VFX + SFX) yang dipakai arbiter AI.
 pub fn all_active() -> Vec<VideoEffect> {
-    let mut all = load_vfx();
-    all.extend(load_sfx());
+    let mut all = load(AssetKind::Vfx);
+    all.extend(load(AssetKind::Sfx));
     all.into_iter().filter(|e| e.enabled).collect()
+}
+
+pub fn load_vfx() -> Vec<VideoEffect> {
+    load(AssetKind::Vfx)
+}
+
+pub fn load_sfx() -> Vec<VideoEffect> {
+    load(AssetKind::Sfx)
+}
+
+pub fn save(kind: AssetKind, effects: &[VideoEffect]) -> Result<(), CliptzyError> {
+    crate::db::with(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM assets WHERE kind=?1", params![kind_str(kind)])?;
+        for effect in effects {
+            let id = effect
+                .id
+                .clone()
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            let path = effect.resolve_path();
+            let path_str = path.to_string_lossy().to_string();
+            tx.execute(
+                "INSERT INTO assets(
+                    id, kind, name, file_path, key_color, description, tags_json,
+                    source, duration_sec, size_bytes, enabled, created_at, updated_at
+                 ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                params![
+                    id,
+                    kind_str(kind),
+                    effect.name,
+                    path_str,
+                    effect.key_color,
+                    effect.description,
+                    serde_json::to_string(&effect.tags)?,
+                    effect.source,
+                    probe_duration(&path),
+                    std::fs::metadata(&path).ok().map(|m| m.len() as i64),
+                    effect.enabled as i64,
+                    crate::db::now_millis(),
+                    crate::db::now_millis(),
+                ],
+            )?;
+            for emotion in &effect.emotions {
+                tx.execute(
+                    "INSERT OR IGNORE INTO asset_emotions(asset_id, emotion) VALUES(?1,?2)",
+                    params![id, emotion],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    })
+}
+
+/// Query cepat untuk fitur on-demand SFX: cari aset aktif dengan emosi &
+/// durasi yang pas. Dipakai oleh arbitre/rencana SFX otomatis.
+pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<VideoEffect> {
+    let result = crate::db::with(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT a.id, a.name, a.file_path, a.key_color, a.description,
+                    a.tags_json, a.source, a.enabled
+             FROM assets a
+             JOIN asset_emotions e ON e.asset_id = a.id
+             WHERE a.kind=?1 AND a.enabled=1 AND e.emotion=?2
+               AND a.duration_sec IS NOT NULL AND a.duration_sec <= ?3
+             ORDER BY a.duration_sec DESC",
+        )?;
+        let rows = stmt.query_map(
+            params![kind_str(kind), emotion.to_lowercase(), max_duration],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                ))
+            },
+        )?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name, file_path, key_color, description, tags_json, source) = row?;
+            out.push(VideoEffect {
+                name,
+                file: std::path::Path::new(&file_path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                effect_type: kind_str(kind).to_string(),
+                key_color,
+                audio_filter: String::new(),
+                emotions: vec![emotion.to_lowercase()],
+                id: Some(id),
+                enabled: true,
+                source,
+                description,
+                tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+            });
+        }
+        Ok(out)
+    });
+    result.unwrap_or_default()
+}
+
+// Dipakai oleh modul lain untuk mengecek keberadaan sumber tanpa query lengkap.
+#[allow(dead_code)]
+pub fn exists(id: &str) -> bool {
+    crate::db::with(|conn| {
+        Ok(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE id=?1)",
+            params![id],
+            |r| r.get::<_, bool>(0),
+        )?)
+    })
+    .unwrap_or(false)
 }

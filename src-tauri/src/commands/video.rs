@@ -8,6 +8,7 @@ use crate::orchestrator::compilation::{
 use crate::orchestrator::pipeline::PipelineContext;
 use crate::orchestrator::segment_audio::{AnalyzeSegmentAudioUseCase, SegmentAudioAnalysisResult};
 use crate::processing::broll_manager::BrollManager;
+use rusqlite::OptionalExtension;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -294,40 +295,49 @@ pub async fn upsert_job_history(
 ) -> Result<(), crate::error::CliptzyError> {
     use serde_json::json;
     use std::time::{SystemTime, UNIX_EPOCH};
-    use tauri_plugin_store::StoreExt;
-
-    let store = app
-        .store("history.json")
-        .map_err(|e| crate::error::CliptzyError::Internal(e.to_string()))?;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs();
+        .as_secs() as i64;
 
-    let mut job_data = store.get(video_id).unwrap_or(json!({}));
+    crate::db::with(|conn| {
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT payload_json FROM jobs WHERE id=?1",
+                rusqlite::params![video_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+        let mut job_data: serde_json::Value = raw
+            .and_then(|value| serde_json::from_str(&value).ok())
+            .unwrap_or_else(|| json!({}));
 
-    if let Some(t) = title {
-        job_data["title"] = json!(t);
-    }
-    if let Some(u) = url {
-        job_data["url"] = json!(u);
-    }
-    if let Some(th) = thumbnail {
-        job_data["thumbnail"] = json!(th);
-    }
-    if let Some(m) = mode {
-        job_data["mode"] = json!(m);
-    }
+        if let Some(t) = title {
+            job_data["title"] = json!(t);
+        }
+        if let Some(u) = url {
+            job_data["url"] = json!(u);
+        }
+        if let Some(th) = thumbnail {
+            job_data["thumbnail"] = json!(th);
+        }
+        job_data["video_id"] = json!(video_id);
+        job_data["status"] = json!(status);
+        job_data["updated_at"] = json!(now);
 
-    job_data["video_id"] = json!(video_id);
-    job_data["status"] = json!(status);
-    job_data["updated_at"] = json!(now);
-
-    store.set(video_id, job_data);
-    store
-        .save()
-        .map_err(|e| crate::error::CliptzyError::Internal(e.to_string()))?;
+        let payload = serde_json::to_string(&job_data)?;
+        let final_mode = mode.unwrap_or("clipper");
+        conn.execute(
+            "INSERT INTO jobs(id,video_id,mode,status,payload_json,created_at,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?6)
+             ON CONFLICT(id) DO UPDATE SET mode=excluded.mode, status=excluded.status,
+                payload_json=excluded.payload_json, updated_at=excluded.updated_at",
+            rusqlite::params![video_id, video_id, final_mode, status, payload, now],
+        )?;
+        Ok(())
+    })?;
 
     // Emit event to notify frontend that history has changed
     let _ = app.emit("job-history-updated", ());
