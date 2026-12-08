@@ -176,5 +176,7 @@ Frontend **poll** `update_status` tiap ~1,2 dtk hanya saat `downloading`/`applyi
 
 - ✅ Analisis `mylpg` selesai.
 - ✅ Keputusan desain dikonfirmasi pengguna.
-- ✅ Repo `cliptzy/cliptzy` terverifikasi publik, `main`, belum punya release/tag.
-- ⛔ **Belum ada implementasi.** File yang akan diubah/dibuat seperti tercantum di §4 masih belum disentuh.
+- ✅ Repo `cliptzy/cliptzy` terverifikasi publik, `main`.
+- ✅ **Implementasi selesai** (T1–T10). Kode, config, UI, CI, secret, dan dokumentasi sudah diterapkan.
+- ✅ **Rilis uji `v0.1.5` sukses**: seluruh 4 job lolos, `latest.json` publik berisi `windows-x86_64` + `darwin-aarch64`. Tag `v0.1.1`–`v0.1.4` ditandai draft karena kegagalan build macOS saat iterasi (x64 tidak didukung `ort-sys`, deployment target 12.0, dan simbol compiler-rt).
+- ⚠️ Uji end-to-end "unduh → pasang → restart ke versi baru" belum bisa dilakukan tanpa menaikkan versi lagi; mekanisme sudah diverifikasi lewat keberhasilan build artefak + manifest.
