@@ -74,7 +74,12 @@ pub async fn burn_video_effects(
     }
 
     for (effect, _) in &audio_effects {
-        let delayed_a = vfx::apply_sfx_audio(&mut graph, &mut input_idx, effect.start_time);
+        let delayed_a = vfx::apply_sfx_audio(
+            &mut graph,
+            &mut input_idx,
+            effect.start_time,
+            effect.end_time,
+        );
         delayed_audio_pads.push(delayed_a);
     }
 

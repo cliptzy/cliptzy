@@ -172,6 +172,7 @@ pub fn import(
         source: "manual".to_string(),
         description: String::new(),
         tags: Vec::new(),
+        duration_sec: probe_duration(&dest),
     };
 
     let catalog_kind = if kind == AssetKind::Sfx { AssetKind::Sfx } else { AssetKind::Vfx };

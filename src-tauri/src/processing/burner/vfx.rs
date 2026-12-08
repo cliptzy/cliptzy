@@ -61,14 +61,24 @@ pub fn apply_sfx_audio(
     graph: &mut FilterGraph,
     input_idx: &mut usize,
     start_time: f64,
+    end_time: f64,
 ) -> String {
     let a_input = format!("{}:a", input_idx);
+    let trim_output = format!("a_sfx_trim_{}", input_idx);
     let output = format!("a_sfx_{}", input_idx);
     let start_ms = (start_time * 1000.0).round() as u64;
+    let segment_duration = (end_time - start_time).max(0.1);
+
+    // Potong di ujung segmen agar SFX yang lebih panjang tidak bocor ke audio berikutnya.
+    let atrim = FilterNode::new("atrim")
+        .param("end", &format!("{:.2}", segment_duration))
+        .inputs(&[a_input.as_str()])
+        .outputs(&[trim_output.as_str()]);
+    graph.add_node(atrim);
 
     let adelay = FilterNode::new("adelay")
         .param("delays", &format!("{}|{}", start_ms, start_ms))
-        .inputs(&[a_input.as_str()])
+        .inputs(&[trim_output.as_str()])
         .outputs(&[output.as_str()]);
 
     graph.add_node(adelay);

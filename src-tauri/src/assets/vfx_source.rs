@@ -318,5 +318,6 @@ async fn download_one(
         source: "reaction-meme-server".to_string(),
         description: item.tags.join(", "),
         tags: item.tags.clone(),
+        duration_sec: crate::processing::effects::probe_duration(&dest),
     })
 }

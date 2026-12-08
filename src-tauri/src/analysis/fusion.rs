@@ -118,7 +118,7 @@ impl EmotionFusion {
             vec![]
         });
         let transcript_snippets = super::arbiter::load_transcript_snippets(transcript_path);
-        let arbiter = super::arbiter::ContextArbiter::new();
+        let mut arbiter = super::arbiter::ContextArbiter::new();
         let (
             fused_segments,
             dominant_emotion,

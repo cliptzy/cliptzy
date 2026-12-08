@@ -14,7 +14,7 @@ fn kind_str(kind: AssetKind) -> &'static str {
 fn load(kind: AssetKind) -> Vec<VideoEffect> {
     let result = crate::db::with(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT id, name, file_path, key_color, description, tags_json, source, enabled
+            "SELECT id, name, file_path, key_color, description, tags_json, source, enabled, duration_sec
              FROM assets WHERE kind=?1 ORDER BY name",
         )?;
         let rows = stmt.query_map(params![kind_str(kind)], |row| {
@@ -27,12 +27,13 @@ fn load(kind: AssetKind) -> Vec<VideoEffect> {
                 row.get::<_, String>(5)?,
                 row.get::<_, String>(6)?,
                 row.get::<_, i64>(7)?,
+                row.get::<_, Option<f64>>(8)?
             ))
         })?;
 
         let mut effects = Vec::new();
         for row in rows {
-            let (id, name, file_path, key_color, description, tags_json, source, enabled) = row?;
+            let (id, name, file_path, key_color, description, tags_json, source, enabled, duration_sec) = row?;
             let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
             let mut emo_stmt = conn.prepare(
                 "SELECT emotion FROM asset_emotions WHERE asset_id=?1 ORDER BY emotion",
@@ -58,6 +59,7 @@ fn load(kind: AssetKind) -> Vec<VideoEffect> {
                 source,
                 description,
                 tags,
+                duration_sec,
             });
         }
         Ok(effects)
@@ -137,7 +139,7 @@ pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<V
     let result = crate::db::with(|conn| {
         let mut stmt = conn.prepare(
             "SELECT DISTINCT a.id, a.name, a.file_path, a.key_color, a.description,
-                    a.tags_json, a.source, a.enabled
+                    a.tags_json, a.source, a.enabled, a.duration_sec
              FROM assets a
              JOIN asset_emotions e ON e.asset_id = a.id
              WHERE a.kind=?1 AND a.enabled=1 AND e.emotion=?2
@@ -155,12 +157,14 @@ pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<V
                     row.get::<_, String>(4)?,
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
+                    row.get::<_, i64>(7)?,
+                    row.get::<_, Option<f64>>(8)?
                 ))
             },
         )?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, name, file_path, key_color, description, tags_json, source) = row?;
+            let (id, name, file_path, key_color, description, tags_json, source, _enabled, duration_sec) = row?;
             out.push(VideoEffect {
                 name,
                 file: std::path::Path::new(&file_path)
@@ -176,6 +180,7 @@ pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<V
                 source,
                 description,
                 tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+                duration_sec,
             });
         }
         Ok(out)

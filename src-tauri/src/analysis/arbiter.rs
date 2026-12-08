@@ -165,11 +165,12 @@ fn candidate_effects<'a>(
     effects: &'a [crate::processing::effects::VideoEffect],
     emotion: EmotionLabel,
     surrender: bool,
+    max_duration: f64,
 ) -> Vec<&'a crate::processing::effects::VideoEffect> {
     let emotion_name = format!("{:?}", emotion).to_lowercase();
     let surrender_words = ["surrender", "give up", "menyerah", "pasrah", "here we go again", "no no"];
 
-    effects
+    let mut matched: Vec<&crate::processing::effects::VideoEffect> = effects
         .iter()
         .filter(|effect| {
             let metadata = format!("{} {}", effect.description, effect.tags.join(" ")).to_lowercase();
@@ -182,7 +183,23 @@ fn candidate_effects<'a>(
                 .any(|value| value.eq_ignore_ascii_case(&emotion_name))
                 || metadata.contains(&emotion_name)
         })
-        .collect()
+        .collect();
+
+    // Urutkan berdasarkan kecocokan durasi: yang muat dalam jendela segmen di depan,
+    // paling pas (durasi terbesar yang masih muat) lebih dulu.
+    matched.sort_by(|a, b| {
+        let da = a.duration();
+        let db = b.duration();
+        let a_fits = da <= max_duration + 0.25;
+        let b_fits = db <= max_duration + 0.25;
+        match (a_fits, b_fits) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (true, true) => db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal),
+            _ => da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal),
+        }
+    });
+    matched
 }
 
 pub struct ContextArbiter {
@@ -196,9 +213,109 @@ impl ContextArbiter {
         }
     }
 
+    /// Emosi dominan per bucket untuk keputusan fetch on-demand.
+    fn bucket_dominant(bucket: &MultimodalBucket) -> Option<EmotionLabel> {
+        let candidates = [
+            (&bucket.visual_emotion, bucket.visual_score),
+            (&bucket.voice_emotion, bucket.voice_score),
+            (&bucket.audio_emotion, bucket.audio_score),
+            (&bucket.text_emotion, bucket.text_score),
+        ];
+        candidates
+            .into_iter()
+            .filter_map(|(emotion, score)| {
+                let emotion = emotion.as_ref()?;
+                if *emotion == EmotionLabel::Neutral || score < 0.6 {
+                    None
+                } else {
+                    Some((emotion.clone(), score))
+                }
+            })
+            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(emotion, _)| emotion)
+    }
+
+    /// Pastikan katalog punya SFX aktif yang muat untuk tiap emosi kuat.
+    /// Bila tidak ada, unduh dari MyInstants (dibatasi timeout & jumlah).
+    async fn ensure_sfx_for_buckets(
+        &mut self,
+        buckets: &[MultimodalBucket],
+        config: &AIConfig,
+        progress: &Sender<ProgressEvent>,
+    ) {
+        if !config.auto_fetch_sfx || !config.use_add_meme || config.max_auto_sfx_per_clip == 0 {
+            return;
+        }
+
+        // Kelompokkan bucket berurutan dengan emosi dominan yang sama → jendela durasi.
+        let mut needs: HashMap<String, f64> = HashMap::new();
+        let mut run_emotion: Option<String> = None;
+        let mut run_window = 0.0f64;
+        let flush = |needs: &mut HashMap<String, f64>, emotion: &Option<String>, window: f64| {
+            if let Some(name) = emotion {
+                let entry = needs.entry(name.clone()).or_insert(window);
+                if window < *entry {
+                    *entry = window;
+                }
+            }
+        };
+        for bucket in buckets {
+            let dominant = Self::bucket_dominant(bucket)
+                .map(|emotion| format!("{:?}", emotion).to_lowercase());
+            let width = (bucket.end_time - bucket.start_time).max(0.5);
+            match (&dominant, &run_emotion) {
+                (Some(current), Some(previous)) if current == previous => {
+                    run_window += width;
+                }
+                _ => {
+                    flush(&mut needs, &run_emotion, run_window);
+                    run_emotion = dominant;
+                    run_window = width;
+                }
+            }
+        }
+        flush(&mut needs, &run_emotion, run_window);
+
+        let mut fetched_total = 0usize;
+        for (emotion, window) in &needs {
+            if fetched_total >= config.max_auto_sfx_per_clip as usize {
+                break;
+            }
+            let matching = crate::assets::catalog::find_matching(
+                crate::assets::models::AssetKind::Sfx,
+                emotion,
+                *window,
+            );
+            if !matching.is_empty() {
+                continue;
+            }
+
+            let _ = progress.send(ProgressEvent {
+                stage: "fusion".into(),
+                label: format!(
+                    "Tidak ada SFX '{}' ≤{:.1}s — mengunduh dari MyInstants...",
+                    emotion, window
+                ),
+                current: 82,
+                total: 100,
+                detail: None,
+            });
+
+            match crate::assets::myinstants::fetch_sfx_for_emotion(emotion, *window).await {
+                Ok(count) => fetched_total += count,
+                Err(e) => log::warn!("SFX on-demand '{}' gagal: {}", emotion, e),
+            }
+        }
+
+        if fetched_total > 0 {
+            log::info!("SFX on-demand: {} aset baru dimuat ke katalog", fetched_total);
+            self.effects_mgr = EffectsManager::new();
+        }
+    }
+
     /// Melakukan arbitrase multimodal dan penentuan efek visual (VFX)
     pub async fn arbitrate(
-        &self,
+        &mut self,
         visual: &[AnalysisSegment],
         audio: &[AnalysisSegment],
         voice: &[AnalysisSegment],
@@ -214,6 +331,23 @@ impl ContextArbiter {
         Vec<ScheduledBuiltinEffect>,
     ) {
         let buckets = self.build_buckets(visual, audio, voice, text, transcripts);
+        if !buckets.is_empty()
+            && config.auto_fetch_sfx
+            && config.use_add_meme
+            && config.max_auto_sfx_per_clip > 0
+        {
+            match tokio::time::timeout(
+                Duration::from_secs(15),
+                self.ensure_sfx_for_buckets(&buckets, config, progress),
+            )
+            .await
+            {
+                Err(_) => log::warn!(
+                    "SFX on-demand timeout (>15s), lanjut dengan katalog lokal yang ada."
+                ),
+                _ => {}
+            }
+        }
         if buckets.is_empty() {
             return (
                 vec![],
@@ -608,7 +742,16 @@ Return ONLY a valid raw JSON object. Do not include markdown or backticks if pos
                 if !same_recently && !too_close_start {
                     if let Some(effect) = self.effects_mgr.get_effect_by_name(&vfx_item.effect_name) {
                         if effect.resolve_path().exists() {
-                            let end_t = start_t + effect.get_duration();
+                            let mut end_t = start_t + effect.duration();
+                            // SFX tidak boleh bocor melewati ujung segmennya.
+                            if effect.is_audio() {
+                                if let Some(seg) = final_segments
+                                    .iter()
+                                    .find(|s| s.start_time <= start_t && start_t < s.end_time)
+                                {
+                                    end_t = end_t.min(seg.end_time);
+                                }
+                            }
                             scheduled_vfx.push(ScheduledEffect {
                                 effect: effect.clone(),
                                 start_time: start_t,
@@ -902,8 +1045,13 @@ Return ONLY a valid raw JSON object. Do not include markdown or backticks if pos
 
                     // Kandidat diambil dari katalog berdasarkan emosi & metadata,
                     // bukan dari daftar nama efek yang di-hardcode.
-                    let candidates =
-                        candidate_effects(self.effects_mgr.all_effects(), cand.emotion.clone(), surrender);
+                    let segment_duration = (cand.end_time - cand.start_time).max(0.5);
+                    let candidates = candidate_effects(
+                        self.effects_mgr.all_effects(),
+                        cand.emotion.clone(),
+                        surrender,
+                        segment_duration,
+                    );
 
                     for effect_ref in &candidates {
                         let effect = *effect_ref;
@@ -914,7 +1062,7 @@ Return ONLY a valid raw JSON object. Do not include markdown or backticks if pos
                             continue;
                         }
 
-                        let first_dur = effect.get_duration();
+                        let first_dur = effect.duration();
                         scheduled_vfx.push(ScheduledEffect {
                             effect: effect.clone(),
                             start_time: start_t,
@@ -929,7 +1077,7 @@ Return ONLY a valid raw JSON object. Do not include markdown or backticks if pos
                             {
                                 let combo_offset = (first_dur * 0.5).clamp(0.4, 1.0);
                                 let second_start = start_t + combo_offset;
-                                let second_dur = second.get_duration();
+                                let second_dur = second.duration();
                                 scheduled_vfx.push(ScheduledEffect {
                                     effect: (*second).clone(),
                                     start_time: second_start,
@@ -1104,6 +1252,7 @@ mod tests {
             source: "test".to_string(),
             description: description.to_string(),
             tags: vec![tag.to_string()],
+            duration_sec: Some(1.5),
         }
     }
 
@@ -1114,12 +1263,26 @@ mod tests {
             fixture("clip_b", "fear", "surrender giving up", "menyerah"),
         ];
 
-        let shock = candidate_effects(&effects, EmotionLabel::Shock, false);
+        let shock = candidate_effects(&effects, EmotionLabel::Shock, false, 4.0);
         assert_eq!(shock.len(), 1);
         assert_eq!(shock[0].name, "clip_a");
 
-        let surrender = candidate_effects(&effects, EmotionLabel::Fear, true);
+        let surrender = candidate_effects(&effects, EmotionLabel::Fear, true, 4.0);
         assert!(surrender.iter().any(|e| e.name == "clip_b"));
+    }
+
+    #[test]
+    fn candidate_effects_prefers_fitting_duration() {
+        let mut long = fixture("clip_long", "shock", "long reaction", "boom");
+        long.duration_sec = Some(10.0);
+        let mut fit = fixture("clip_fit", "shock", "short reaction", "boom");
+        fit.duration_sec = Some(1.8);
+        let effects = vec![long, fit];
+
+        let candidates = candidate_effects(&effects, EmotionLabel::Shock, false, 2.0);
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[0].name, "clip_fit", "yang muat <2s harus lebih dulu");
+        assert_eq!(candidates[1].name, "clip_long");
     }
 
     #[test]

@@ -712,3 +712,15 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
   7. Command admin [`commands/database.rs`](file:///C:/cliptzy/src-tauri/src/commands/database.rs): `database_info`, `list_tables`, `export_database` (VACUUM INTO), `import_database`, `vacuum_database`, `clear_cache`, `get_setting`/`set_setting`. UI tab **Database** di Settings.
 - **Catatan**: Query async lewat `spawn_blocking`; `MutexGuard` tidak pernah ditahan lintas `.await`. File DB lokal: `cliptzy.sqlite3` (+ `-wal`/`-shm`), masuk `.gitignore`.
 - **Verifikasi**: `cargo check` ✅, `cargo test --lib` 17/17 ✅, `bun run build` ✅. `bun tauri dev` sukses: `cliptzy.sqlite3` terbuat, migrasi terbukti (`config.json.bak` terbuat, tabel `settings=1`, `assets`, `cache_entries` terisi).
+
+### 4.55. SFX On-Demand dari MyInstants Saat Clipping
+
+- **Problem**: Momen singkat (mis. kaget 2 detik) tidak bisa memakai SFX lokal yang terlalu panjang (mis. 10 detik). Tidak ada mekanisme fetch SFX yang pas saat render.
+- **Solusi**:
+  1. Config AI baru `auto_fetch_sfx` (default `true`) dan `max_auto_sfx_per_clip` (default `3`) di `config/{models,defaults}.rs`, `stores/settings.ts`, dan toggle di `AISection.vue`.
+  2. `VideoEffect` mendapat field `duration_sec` (dari DB/probe) + method `duration()`. Katalog memuatnya dari kolom `duration_sec`.
+  3. [`assets/myinstants.rs`](file:///C:/cliptzy/src-tauri/src/assets/myinstants.rs): `fetch_sfx_for_emotion(emotion, max_duration)` — cari via scraper dengan keyword emosi generik, unduh kandidat (maks. 6 dicoba), `ffprobe` durasi nyata, simpan hanya yang `≤ jendela + 0.25s` sebagai aset **aktif**, catat ke `download_queue` (dedupe by id). File yang kepanjangan langsung dihapus.
+  4. [`analysis/arbiter.rs`](file:///C:/cliptzy/src-tauri/src/analysis/arbiter.rs): `arbitrate(&mut self, ...)` memanggil `ensure_sfx_for_buckets()` sebelum arbitrase AI/heuristik — mengelompokkan run emosi dominan per bucket (jendela = panjang run), mengecek `catalog::find_matching()`, fetch bila kosong, lalu **reload** `EffectsManager`. Seluruh fase dibatasi timeout 15 detik dan batas unduhan per klip.
+  5. `candidate_effects()` kini sadar-durasi: kandidat yang muat jendela segmen diurutkan lebih dulu (paling pas = durasi terbesar yang masih muat). Jalur AI membatasi `end_time` SFX ke ujung segmennya.
+  6. Render: `apply_sfx_audio()` kini menyisipkan `atrim` sepanjang segmen sebelum `adelay`, sehingga SFX yang terpaksa lebih panjang tidak bocor ke audio berikutnya.
+- **Verifikasi**: `cargo test --lib` 18/18 ✅ (termasuk test urutan durasi `candidate_effects_prefers_fitting_duration`), `bun run build` ✅. Uji manual GUI (klip nyata → SFX baru terunduh & terpakai) masih perlu dilakukan pengguna.

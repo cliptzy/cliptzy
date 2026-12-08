@@ -286,7 +286,7 @@ pub async fn download_sfx(
             let entries = entries.clone();
             let emotions = emotions.clone();
             async move {
-                let result = download_one(&item, &file, &emotions, &emitter, &completed, total).await;
+                let result = download_one(&item, &file, &emotions, Some(&emitter), &completed, total).await;
                 match result {
                     Ok(entry) => {
                         entries.lock().map(|mut v| v.push(entry)).ok();
@@ -334,7 +334,7 @@ async fn download_one(
     item: &MyInstantsSound,
     file: &str,
     emotions: &[String],
-    app: &tauri::AppHandle,
+    app: Option<&tauri::AppHandle>,
     completed: &std::sync::Arc<std::sync::atomic::AtomicUsize>,
     total: usize,
 ) -> Result<crate::processing::effects::VideoEffect, String> {
@@ -384,13 +384,15 @@ async fn download_one(
     } else {
         100.0
     };
-    let _ = app.emit(
-        "assets-download-progress",
-        AssetDownloadProgress {
-            step: format!("Unduh {}/{} — {}", done, total, item.title),
-            progress: percent,
-        },
-    );
+    if let Some(app) = app {
+        let _ = app.emit(
+            "assets-download-progress",
+            AssetDownloadProgress {
+                step: format!("Unduh {}/{} — {}", done, total, item.title),
+                progress: percent,
+            },
+        );
+    }
 
     Ok(crate::processing::effects::VideoEffect {
         name: item.title.clone(),
@@ -405,7 +407,105 @@ async fn download_one(
         source: "myinstants".to_string(),
         description: item.title.clone(),
         tags: Vec::new(),
+        duration_sec: crate::processing::effects::probe_duration(&dest),
     })
+}
+
+fn emotion_keyword(emotion: &str) -> &'static str {
+    match emotion.to_lowercase().as_str() {
+        "shock" => "shock",
+        "fear" => "scream",
+        "happy" => "laugh",
+        "sad" => "sad",
+        "confused" => "huh",
+        "angry" => "angry",
+        _ => "funny",
+    }
+}
+
+fn queue_insert(id: &str, query: &str, status: &str, payload: &str) {
+    let _ = crate::db::with(|conn| {
+        conn.execute(
+            "INSERT INTO download_queue(id,kind,source,query,status,progress,payload_json,created_at,updated_at)
+             VALUES(?1,'sfx','myinstants',?2,?3,0,?4,?5,?5)
+             ON CONFLICT(id) DO UPDATE SET status=excluded.status,
+                payload_json=excluded.payload_json, updated_at=excluded.updated_at",
+            rusqlite::params![id, query, status, payload, crate::db::now_millis()],
+        )?;
+        Ok(())
+    });
+}
+
+/// Unduh SFX on-demand dari MyInstants yang durasinya muat dalam jendela segmen.
+/// Mengembalikan jumlah SFX baru yang aktif tersimpan (0 atau 1 per panggilan).
+pub async fn fetch_sfx_for_emotion(
+    emotion: &str,
+    max_duration: f64,
+) -> Result<usize, CliptzyError> {
+    let emotion_lower = emotion.to_lowercase();
+    let keyword = emotion_keyword(&emotion_lower);
+
+    let candidates = search(keyword, 1).await?;
+    let existing = catalog::load_sfx();
+    let existing_ids: HashSet<&str> = existing
+        .iter()
+        .filter_map(|e| e.id.as_deref())
+        .collect();
+
+    let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut tried = 0usize;
+
+    for item in candidates.into_iter().take(6) {
+        if item.id.trim().is_empty() || item.mp3.trim().is_empty() {
+            continue;
+        }
+        if existing_ids.contains(item.id.as_str()) {
+            continue;
+        }
+        tried += 1;
+        let file = format!("{}__{}.mp3", slug(&item.id), slug(&item.title));
+        let queue_id = format!("myinstants:{}", item.id);
+        let payload = serde_json::json!({
+            "id": item.id, "title": item.title, "mp3": item.mp3,
+            "emotion": emotion_lower, "max_duration": max_duration,
+        })
+        .to_string();
+        queue_insert(&queue_id, keyword, "downloading", &payload);
+
+        let emotions = vec![emotion_lower.clone()];
+        match download_one(&item, &file, &emotions, None, &counter, 1).await {
+            Ok(mut entry) => {
+                let duration = entry.duration_sec.unwrap_or(f64::MAX);
+                if duration <= max_duration + 0.25 {
+                    entry.enabled = true;
+                    let mut catalog_entries = catalog::load_sfx();
+                    catalog_entries.retain(|e| e.id.as_deref() != Some(item.id.as_str()));
+                    catalog_entries.push(entry);
+                    catalog::save(AssetKind::Sfx, &catalog_entries)?;
+                    queue_insert(&queue_id, keyword, "done", &payload);
+                    log::info!(
+                        "SFX on-demand tersimpan: '{}' ({:.2}s, batas {:.2}s)",
+                        item.title, duration, max_duration
+                    );
+                    return Ok(1);
+                }
+                // Terlalu panjang: jangan disimpan.
+                let dest = sfx_dir()?.join(&file);
+                let _ = std::fs::remove_file(&dest);
+                queue_insert(&queue_id, keyword, "failed", &payload);
+                log::debug!(
+                    "SFX on-demand '{}' terlalu panjang ({:.2}s > {:.2}s), dilewati",
+                    item.title, duration, max_duration
+                );
+            }
+            Err(reason) => {
+                log::debug!("SFX on-demand '{}' gagal: {}", item.title, reason);
+                queue_insert(&queue_id, keyword, "failed", &payload);
+            }
+        }
+        let _ = tried;
+    }
+    Ok(0)
 }
 
 #[cfg(test)]

@@ -29,6 +29,9 @@ pub struct VideoEffect {
     /// Tag dari provider, dipakai untuk memetakan emosi.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Durasi tersimpan (detik), diisi dari DB/probe. `None` = probe saat dipakai.
+    #[serde(default)]
+    pub duration_sec: Option<f64>,
 }
 
 /// Probe durasi media (video maupun audio) via ffprobe.
@@ -64,6 +67,12 @@ impl VideoEffect {
 
     pub fn is_audio(&self) -> bool {
         self.effect_type == "sfx"
+    }
+
+    /// Durasi efektif: nilai tersimpan bila ada, jika tidak probe file.
+    pub fn duration(&self) -> f64 {
+        self.duration_sec
+            .unwrap_or_else(|| probe_duration(&self.resolve_path()).unwrap_or(2.50))
     }
 
     /// Mengembalikan durasi asli file video meme dalam detik untuk sinkronisasi OSD & overlay

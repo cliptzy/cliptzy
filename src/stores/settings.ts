@@ -35,6 +35,8 @@ export interface AIConfig {
   use_text_analysis: boolean;
   use_add_meme: boolean;
   use_builtin_fx: boolean;
+  auto_fetch_sfx: boolean;
+  max_auto_sfx_per_clip: number;
 }
 
 export interface YoutubeConfig {
@@ -193,6 +195,8 @@ const defaultSettings: AppConfig = {
     use_text_analysis: true,
     use_add_meme: true,
     use_builtin_fx: true,
+    auto_fetch_sfx: true,
+    max_auto_sfx_per_clip: 3,
   },
   youtube: {
     upload: false,

@@ -38,6 +38,10 @@ pub struct AIConfig {
     pub use_text_analysis: bool,
     pub use_add_meme: bool,
     pub use_builtin_fx: bool,
+    /// Unduh SFX on-demand dari MyInstants saat tidak ada SFX lokal yang cocok.
+    pub auto_fetch_sfx: bool,
+    /// Batas jumlah SFX baru yang diunduh otomatis per klip (0 = nonaktif).
+    pub max_auto_sfx_per_clip: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
