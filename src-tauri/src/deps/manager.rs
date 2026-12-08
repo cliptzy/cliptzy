@@ -3,8 +3,39 @@ use crate::utils::find_executable;
 use reqwest::Client;
 use serde::Serialize;
 use std::io::{Cursor, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
+
+/// Versi yt-dlp yang dipakai Cliptzy.
+///
+/// Rilis 2026.12.06 memiliki regresi `new_player_ytcfg` (yt-dlp#18196):
+/// variable tersebut tidak diinisialisasi saat `client == webpage_client`
+/// (yaitu `web`), sehingga semua fetch YouTube gagal. Perbaikannya sudah
+/// di-merge upstream tetapi belum masuk rilis stabil, jadi kita kunci ke
+/// rilis stabil terakhir yang aman sampai ada rilis baru.
+const YTDLP_PINNED_VERSION: &str = "2026.11.23";
+
+/// Paksa binary yt-dlp ke versi stabil yang sudah teruji.
+async fn pin_ytdlp_version(path: &Path) -> Result<(), CliptzyError> {
+    log::info!("Mengunci yt-dlp ke versi stabil {}", YTDLP_PINNED_VERSION);
+    let output = tokio::process::Command::new(path)
+        .arg("--update-to")
+        .arg(format!("stable@{}", YTDLP_PINNED_VERSION))
+        .output()
+        .await
+        .map_err(|e| CliptzyError::Download(format!("Gagal mengunci versi yt-dlp: {}", e)))?;
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr);
+        return Err(CliptzyError::Download(format!(
+            "Gagal mengunci yt-dlp ke {}: {}",
+            YTDLP_PINNED_VERSION,
+            err.trim()
+        )));
+    }
+
+    Ok(())
+}
 
 #[derive(Clone, Debug)]
 pub struct AppDependencies {
@@ -361,7 +392,12 @@ pub async fn install_dependencies(app: AppHandle) -> Result<(), CliptzyError> {
         .install_youtube(None)
         .await
         .map_err(|e| CliptzyError::Download(format!("Gagal memasang yt-dlp: {}", e)))?;
-    log::info!("yt-dlp berhasil dipasang di {:?}", ytdlp_path);
+    pin_ytdlp_version(&ytdlp_path).await?;
+    log::info!(
+        "yt-dlp berhasil dipasang di {:?} (versi {})",
+        ytdlp_path,
+        YTDLP_PINNED_VERSION
+    );
 
     emit_progress("Selesai!", 100.0);
 
@@ -399,7 +435,14 @@ pub async fn install_ytdlp(app: AppHandle) -> Result<(), CliptzyError> {
         .await
         .map_err(|e| CliptzyError::Download(format!("Gagal memasang yt-dlp: {}", e)))?;
 
-    log::info!("yt-dlp berhasil dipasang di {:?}", path);
+    emit_progress("Mengunci versi stabil yt-dlp...", 90.0);
+    pin_ytdlp_version(&path).await?;
+
+    log::info!(
+        "yt-dlp berhasil dipasang di {:?} (versi {})",
+        path,
+        YTDLP_PINNED_VERSION
+    );
     emit_progress("yt-dlp berhasil dipasang!", 100.0);
 
     Ok(())

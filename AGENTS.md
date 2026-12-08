@@ -617,3 +617,46 @@ Sebelum menulis kode, AI Model WAJIB menjawab pertanyaan berikut:
      - [`src-tauri/src/processing/thumbnail.rs`](file:///C:/cliptzy/src-tauri/src/processing/thumbnail.rs) (`generate_thumbnail`)
      - [`src-tauri/src/video/local.rs`](file:///C:/cliptzy/src-tauri/src/video/local.rs) (`cut_local_segment`)
      - [`src-tauri/src/processing/cropper/split_broll.rs`](file:///C:/cliptzy/src-tauri/src/processing/cropper/split_broll.rs) (`build_command`)
+
+### 4.47. Perbaikan Build `bun tauri dev` — libclang, CMake, & ort-sys
+
+- **Problem**: `bun tauri dev` gagal saat kompilasi backend dengan tiga error berurutan:
+  1. `whisper-rs-sys v0.15.0`: `bindgen` panik *"Unable to find libclang"* karena `LIBCLANG_PATH` menunjuk ke `C:\Program Files\LLVM\bin` yang tidak ada (LLVM tidak terpasang).
+  2. Setelah workaround env `WHISPER_DONT_GENERATE_BINDINGS`, `bindings.rs` bawaan memicu `E0080` (asersi ukuran `_IO_FILE` / `_G_fpos_t` CRT lama tidak cocok dengan toolchain MSVC terbaru).
+  3. `ort-sys v2.0.0-rc.13`: panik di `copy_dylibs` karena Cargo 1.100 memakai layout `build/<crate>/<hash>/out`, sedangkan build script mengasumsikan layout lama sehingga menyalin DLL ke folder `build/examples` yang tidak ada. Selain itu CMake tidak terpasang sama sekali.
+- **Solusi**:
+  1. Memasang **LLVM** (memberikan `libclang.dll` di `LIBCLANG_PATH`) dan **CMake** via winget, lalu menambahkan keduanya ke user `PATH`. `bindgen` kini menghasilkan bindings yang sesuai toolchain.
+  2. Upgrade `ort` dari `2.0.0-rc.13` → `2.0.0-rc.15` yang sudah memperbaiki `copy_dylibs` (memakai `vars::target_dir()` + pengecekan `out_dir.exists()`).
+  3. Adaptasi API `ort` baru di [`src-tauri/src/ai/onnx.rs`](file:///C:/cliptzy/src-tauri/src/ai/onnx.rs): `Session::builder()` kini membutuhkan `&Environment`. Karena hanya satu environment yang diizinkan per proses, dibuat singleton `OnceLock<Result<Environment, String>>` (`ort::init().with_telemetry(false).build()`) yang dipakai bersama oleh jalur DirectML maupun fallback CPU.
+- **Verifikasi**: `cargo check` bersih dan `bun tauri dev` berhasil membangun serta meluncurkan `cliptzy.exe` (log aplikasi muncul normal). Perbaikan ini tidak mengubah kontrak IPC frontend.
+
+### 4.48. Audit & Pembaruan Dependensi Frontend/Backend
+
+- **Frontend**: `bun update` + update mayor yang kompatibel. Semua package kini terkini, kecuali **TypeScript 7.0.2** yang sengaja ditunda karena `vue-tsc 3.4.1` belum secara resmi mendukung TS 7 (peer hanya `>=5.0.0`, belum teruji). Update mayor yang diterapkan: `@vueuse/core 14→15`, `unplugin-icons 23→24`; Tauri JS naik `2.11→2.13` selaras dengan Rust.
+- **Backend**: `cargo update` memperbarui ~280 crate dalam rentang semver (termasuk `tauri 2.11.5→2.13.0`, plugin Tauri, `tokio`, `serde`, `zip`, `yt-dlp 2.11.0`). Update langsung tambahan: `reqwest 0.12→0.13`, `zip 2→9`, `dirs 6→7`, `optical-flow-lk 0.3→0.6` (adaptasi `TrackParams` dengan nilai identik: window 15, iterasi 30, eigen threshold default).
+- **Sengaja tidak diupdate**: Tauri 3.x (alpha), `tokenizers 1.0.0-rc.5`, `rig-core 0.47.2` (17 error API breaking: client rename, `ToolDefinition.annotations`, tipe arguments — risiko mengubah perilaku provider AI), dan `sysinfo 0.40.5` (konstruktor kini `Result`, perlu refaktor `monitor.rs`).
+- **Verifikasi**: `cargo check`, `bun run build` (vue-tsc + Vite), dan `bun tauri dev` semuanya sukses; aplikasi ter-launch dengan versi baru.
+
+### 4.49. Workaround Regresi yt-dlp 2026.12.06 (`new_player_ytcfg`)
+
+- **Problem**: Tombol "Test yt-dlp" gagal dengan `ERROR: cannot access local variable 'new_player_ytcfg' where it is not associated with a value`. Error ini muncul setelah installer mengunduh yt-dlp versi terbaru (2026.12.06).
+- **Root Cause**: Bug upstream yt-dlp [#18196](https://github.com/yt-dlp/yt-dlp/pull/18196) (regresi dari rilis 2026.12.06). Pada `_extract_player_responses`, variabel `new_player_ytcfg` hanya diisi jika `client != webpage_client`, tetapi dipakai secara unconditional. Karena Cliptzy meminta `player-client=android,web,default` (memuat `web` = `webpage_client`), jalur tersebut selalu terkena `UnboundLocalError`. Patch sudah di-merge 6 Des 12:44 UTC, tetapi belum masuk rilis stabil.
+- **Solusi**:
+  1. Mengunci versi yt-dlp ke `2026.11.23` (rilis stabil terakhir sebelum regresi) via konstanta `YTDLP_PINNED_VERSION` di [`src-tauri/src/deps/manager.rs`](file:///C:/cliptzy/src-tauri/src/deps/manager.rs). Helper `pin_ytdlp_version()` menjalankan `yt-dlp --update-to stable@2026.11.23` setelah instalasi, dipanggil baik dari `install_dependencies` maupun `install_ytdlp`.
+  2. Pesan error di [`src-tauri/src/commands/cookies.rs`](file:///C:/cliptzy/src-tauri/src/commands/cookies.rs) kini mendeteksi string `new_player_ytcfg` dan memberi instruksi untuk memperbarui yt-dlp lewat Settings → Dependensi Eksternal.
+- **Verifikasi**: Binary lokal yang semula `2026.12.06` berhasil di-downgrade ke `2026.11.23`; perintah fetch uji dengan argumen project (`player-client=android,web,default`, `ejs:github`) kembali menghasilkan JSON metadata lengkap. `cargo check` bersih. Catatan: pin ini bersifat sementara dan perlu dihapus/setelah rilis stabil dengan fix #18196 tersedia.
+
+### 4.50. Auto-Updater Tauri (Rilis & Pembaruan Aplikasi)
+
+- **Konteks**: Mengadopsi mekanisme updater dari proyek `../mylpg`, dengan penyesuaian: artifact & `latest.json` dipublish ke repo sumber `cliptzy/cliptzy` (repo publik, bukan repo `*-dist` terpisah), **tanpa** login gate, dan pengecekan otomatis saat startup benar-benar dijalankan (myLpg hanya punya teks UI-nya).
+- **Backend**:
+  1. Dependensi `tauri-plugin-updater = "2"` (ter-resolve `2.14.1`), plugin didaftarkan di [`src-tauri/src/lib.rs`](file:///C:/cliptzy/src-tauri/src/lib.rs).
+  2. Modul baru [`src-tauri/src/update.rs`](file:///C:/cliptzy/src-tauri/src/update.rs): `UpdateState` (serde camelCase) + `UpdateStateStore` (`Arc<Mutex<Option<...>>>`, wajib `Clone` untuk closure download).
+  3. Command baru [`src-tauri/src/commands/update.rs`](file:///C:/cliptzy/src-tauri/src/commands/update.rs): `current_version`, `update_status`, `update_check`, `update_apply`. Progress `AtomicU64` → persentase; hasil `download_and_install` dicek eksplisit; `app.restart()` dipanggil setelah status `ready`.
+  4. `AppState` mendapat field `update_state`; permission `updater:default` ditambahkan ke `capabilities/default.json`.
+- **Config**: `bundle.createUpdaterArtifacts = "v1Compatible"`, target `nsis/app/dmg`, endpoint `https://github.com/cliptzy/cliptzy/releases/latest/download/latest.json`, `pubkey` dari keypair yang di-generate via `tauri signer generate`.
+- **Frontend**: [`src/composables/useUpdater.ts`](file:///C:/cliptzy/src/composables/useUpdater.ts), komponen [`UpdateSection.vue`](file:///C:/cliptzy/src/components/settings/UpdateSection.vue) + tab baru di `SettingsView.vue`, dan `startAutoUpdateCheck()` dari `App.vue` (delay 1,5 dtk, cek maksimal sekali per 60 dtk). Status di-poll tiap 1,2 dtk saat download/install. Mengikuti `UI_DESIGN.md` (`rounded-none`, token daisyUI).
+- **CI**: `.github/workflows/release.yml` ditulis ulang menjadi 4 job: `validate-updater-keys` (cocokkan minisign keynum sebelum build), `build-windows` (`--bundles nsis --features gpu-vulkan`), `build-macos` (`x86_64-apple-darwin`, `--bundles app,dmg --features gpu-metal`), dan `updater-json` (gabung manifest, assert kedua platform, HEAD-check URL, upload `latest.json` dengan `--clobber`). Job build memakai `uploadUpdaterJson: false`.
+- **Rilis**: tag `vX.Y.Z` memicu workflow. Versi di-bump manual di **4 file**: `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`.
+- **Prasyarat operator**: GitHub Secrets `TAURI_SIGNING_PRIVATE_KEY` (wajib) dan opsional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; `DOTENV` sudah dipakai workflow lama. Private key ada di `~/.tauri/cliptzy.key` **(jangan pernah di-commit)**.
+- **Verifikasi**: `cargo check` & `bun run build` sukses; `bun tauri dev` sukses build & launch, auto-check terpicu dan hanya gagal karena belum ada rilis publik (404) — ditangani sebagai "Belum ada rilis publik" tanpa crash. Uji rilis penuh (aset + `latest.json` + restart) masih menunggu secret & tag `v0.1.1`.

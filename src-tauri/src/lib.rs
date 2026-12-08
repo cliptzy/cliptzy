@@ -16,6 +16,7 @@ pub mod supabase;
 pub mod system;
 pub mod transcription;
 pub mod tts;
+pub mod update;
 pub mod uploaders;
 pub mod utils;
 pub mod video;
@@ -26,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 pub struct AppState {
     pub cancel_token: Mutex<Option<CancellationToken>>,
+    pub update_state: update::UpdateStateStore,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -56,6 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(supabase::SupabaseClient::new().unwrap_or_else(
             |e| {
                 log::warn!("Supabase tidak tersedia, menjalankan mode offline: {}", e);
@@ -64,6 +67,7 @@ pub fn run() {
         )))
         .manage(AppState {
             cancel_token: Mutex::new(None),
+            update_state: update::UpdateStateStore::new(),
         })
         .setup(|_app| {
             log::info!("Aplikasi Cliptzy dimulai. Log diaktifkan.");
@@ -83,6 +87,10 @@ pub fn run() {
             commands::system::get_output_folder_size,
             commands::system::clean_output_folder,
             commands::system::cancel_processing,
+            commands::update::current_version,
+            commands::update::update_status,
+            commands::update::update_check,
+            commands::update::update_apply,
             commands::ai::list_onnx_models,
             commands::ai::download_onnx_model,
             commands::ai::delete_onnx_model,

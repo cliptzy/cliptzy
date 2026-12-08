@@ -1,7 +1,7 @@
 {
   "name": "cliptzy",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,31 +10,31 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/geist-mono": "^5.3.0",
-    "@fontsource/geist-sans": "^5.3.0",
-    "@fontsource/inter": "^5.3.0",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.2",
-    "@tauri-apps/plugin-fs": "^2.5.1",
-    "@tauri-apps/plugin-log": "^2.9.0",
-    "@tauri-apps/plugin-opener": "^2",
-    "@tauri-apps/plugin-store": "^2.4.4",
-    "@vueuse/core": "^14.4.0",
-    "daisyui": "^5.7.27",
-    "motion-v": "^2.4.0",
-    "pinia": "^4.0.3",
-    "vue": "^3.5.13",
-    "vue-router": "^5.2.0"
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-sans": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-log": "^2.10.2",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-store": "^2.5.1",
+    "@vueuse/core": "^15.1.0",
+    "daisyui": "^5.8.3",
+    "motion-v": "^2.13.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@iconify/json": "^2.2.520",
-    "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/cli": "^2",
-    "@vitejs/plugin-vue": "^6.0.7",
-    "tailwindcss": "^4.3.3",
+    "@iconify/json": "^2.2.566",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
-    "unplugin-icons": "^23.0.1",
-    "vite": "^8.0.16",
-    "vue-tsc": "^3.3.5"
+    "unplugin-icons": "^24.0.0",
+    "vite": "^8.4.1",
+    "vue-tsc": "^3.4.1"
   }
 }

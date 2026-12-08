@@ -1,115 +1,425 @@
-name: Release Tauri App
+name: Release Cliptzy (Tauri)
 
 on:
   push:
-  workflow_dispatch:
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish-tauri:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          # - platform: "macos-latest"
-          #   args: "--target aarch64-apple-darwin"
-          #   target: "aarch64-apple-darwin"
-          # - platform: "macos-15-intel"
-          #   args: "--target x86_64-apple-darwin"
-          #   target: "x86_64-apple-darwin"
-          - platform: "ubuntu-24.04"
-            args: "-- --features gpu-vulkan"
-            target: "x86_64-unknown-linux-gnu"
-          - platform: "windows-latest"
-            args: "-- --features gpu-vulkan"
-            target: "x86_64-pc-windows-msvc"
-
-    runs-on: ${{ matrix.platform }}
-    env:
-      CARGO_TARGET_DIR: ${{ matrix.platform == 'windows-latest' && 'D:/t' || format('{0}/src-tauri/target', github.workspace) }}
-
+  # Gate paling depan: kalau secret signing kosong atau keypair tidak cocok
+  # dengan pubkey di tauri.conf.json, build tetap sukses tetapi updater client
+  # akan menolak signature. Job ini memindahkan kegagalan ke detik ke-30.
+  validate-updater-keys:
+    name: Validate updater signing keys
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Get dotenv
-        shell: bash
-        run: echo ${{ secrets.DOTENV }} | base64 --decode > .env
-
-      - name: Install & Cache dependencies (Ubuntu)
-        if: matrix.platform == 'ubuntu-24.04'
-        uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: patchelf libappindicator3-dev libvulkan-dev libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libglib2.0-dev lld llvm
-          version: 1.0
+      - uses: actions/checkout@v4
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - name: Cache Bun dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.bun/install/cache
-            node_modules
-          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lockb') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
+      - name: Install frontend deps
+        run: bun install --frozen-lockfile
 
-      - name: Install Vulkan SDK (Ubuntu)
-        if: matrix.platform == 'ubuntu-24.04'
-        uses: humbletim/install-vulkan-sdk@v1.2
-        with:
-          version: latest
-          cache: true
+      - name: Read pubkey from tauri.conf.json
+        id: pubkey
+        run: echo "value=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")" >> "$GITHUB_OUTPUT"
+
+      - name: Verify updater signing keypair
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PUBKEY: ${{ steps.pubkey.outputs.value }}
+        run: |
+          cat > /tmp/preflight.mjs <<'SCRIPT'
+          import { readFileSync, writeFileSync, rmSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+
+          function fail(msg) {
+            console.error(`\n::error::${msg}`);
+            process.exit(1);
+          }
+
+          function keyLines(raw) {
+            const t = (raw || "").trim();
+            if (!t) return [];
+            const text = t.startsWith("untrusted comment:")
+              ? t
+              : Buffer.from(t, "base64").toString("utf8");
+            if (!text.startsWith("untrusted comment:")) return [];
+            return text.split("\n").map((l) => l.trim()).filter(Boolean);
+          }
+
+          // keynum minisign = 8 byte pertama blob setelah prefix 2 karakter.
+          function keynum(line) {
+            if (!line || line.length < 10) throw new Error("baris blob terlalu pendek");
+            return Buffer.from(line.slice(2), "base64").subarray(0, 8);
+          }
+
+          const PRIV = process.env.TAURI_SIGNING_PRIVATE_KEY || "";
+          const PASS = process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || "";
+          const PUBKEY = process.env.PUBKEY || "";
+
+          if (!PRIV.trim()) fail("TAURI_SIGNING_PRIVATE_KEY kosong - updater artifact akan dibuat TANPA signature.");
+          if (!PASS) console.log("catatan: password private key kosong - diasumsikan key tanpa password.");
+          if (!PUBKEY.trim()) fail("plugins.updater.pubkey di src-tauri/tauri.conf.json kosong.");
+
+          let pubKeynum;
+          try {
+            const lines = keyLines(PUBKEY);
+            if (lines.length < 2) throw new Error("bukan format minisign");
+            pubKeynum = keynum(lines[1]);
+            console.log(`pubkey keynum  : ${pubKeynum.toString("hex")}`);
+          } catch (e) {
+            fail(`pubkey tak bisa di-parse: ${e.message}`);
+          }
+
+          const keyFile = "updater-preflight.key";
+          const payload = "updater-preflight";
+          try {
+            writeFileSync(keyFile, PRIV);
+            writeFileSync(payload, payload);
+            execFileSync("bunx", ["tauri", "signer", "sign", payload], {
+              env: { ...process.env },
+              stdio: ["ignore", "pipe", "pipe"],
+            });
+          } catch (e) {
+            fail(`tauri signer sign gagal - key rusak atau password salah.\n${e.stderr ? e.stderr.toString() : e.message}`);
+          } finally {
+            rmSync(keyFile, { force: true });
+            rmSync(payload, { force: true });
+          }
+
+          let sigKeynum;
+          try {
+            const lines = keyLines(readFileSync(`${payload}.sig`, "utf8"));
+            if (lines.length < 2) throw new Error("file .sig bukan format minisign");
+            sigKeynum = keynum(lines[1]);
+            console.log(`signature keynum: ${sigKeynum.toString("hex")}`);
+          } catch (e) {
+            fail(`signature tak bisa di-parse: ${e.message}`);
+          } finally {
+            rmSync(`${payload}.sig`, { force: true });
+          }
+
+          if (!pubKeynum.equals(sigKeynum)) {
+            fail(`KEYPAIR TIDAK COCOK.\n  pubkey tauri.conf.json : ${pubKeynum.toString("hex")}\n  private key secret     : ${sigKeynum.toString("hex")}\nRegenerate keypair lalu update pubkey DAN secret TAURI_SIGNING_PRIVATE_KEY.`);
+          }
+
+          console.log("\nUpdater signing key OK - keypair cocok.");
+          SCRIPT
+          node /tmp/preflight.mjs
+
+  build-windows:
+    name: Build + publish (windows x64)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: validate-updater-keys
+    runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: D:/t
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get dotenv
+        shell: bash
+        run: echo ${{ secrets.DOTENV }} | base64 --decode > .env
 
       - name: Cache Vulkan SDK (Windows)
-        if: matrix.platform == 'windows-latest'
-        id: cache-vulkan-windows
+        id: cache-vulkan
         uses: actions/cache@v4
         with:
           path: C:\VulkanSDK
           key: ${{ runner.os }}-vulkan-sdk
 
       - name: Install Vulkan SDK (Windows)
-        if: matrix.platform == 'windows-latest' && steps.cache-vulkan-windows.outputs.cache-hit != 'true'
+        if: steps.cache-vulkan.outputs.cache-hit != 'true'
         shell: pwsh
-        run: |
-          choco install vulkan-sdk -y --no-progress
+        run: choco install vulkan-sdk -y --no-progress
 
       - name: Set Vulkan ENV (Windows)
-        if: matrix.platform == 'windows-latest'
         shell: pwsh
         run: |
           $vulkanDir = (Get-ChildItem -Path "C:\VulkanSDK" -Directory | Select-Object -First 1).FullName
           $vulkanDir = $vulkanDir -replace '\\', '/'
           echo "VULKAN_SDK=$vulkanDir" >> $env:GITHUB_ENV
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-pc-windows-msvc
 
-      - name: Rust Cache
+      - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ matrix.platform }}-${{ matrix.target }}
+          key: ${{ runner.os }}-x86_64-pc-windows-msvc
 
-      - name: Install frontend dependencies
-        run: bun install
+      - name: Install frontend deps
+        run: bun install --frozen-lockfile
 
-      - name: Build and Release Tauri app
+      # uploadUpdaterJson: false - latest.json digabung sekali di job
+      # updater-json supaya job paralel tidak saling menimpa.
+      - name: Build + publish Tauri app (windows)
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          owner: ${{ github.repository_owner }}
+          repo: ${{ github.event.repository.name }}
+          projectPath: .
+          tauriScript: bunx tauri
           tagName: ${{ github.ref_name }}
-          releaseName: "Cliptzy ${{ github.ref_name }}"
-          releaseBody: "Pembaruan terbaru untuk Cliptzy."
-          releaseDraft: true
+          releaseName: "Cliptzy v__VERSION__"
+          releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          generateReleaseNotes: true
+          uploadUpdaterJson: false
+          args: "--bundles nsis --features gpu-vulkan"
+          retryAttempts: 3
+
+      - name: Write updater manifest
+        shell: bash
+        env:
+          BUNDLE_DIR: D:/t/release/bundle
+          TAG: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          cat > /tmp/manifest.mjs <<'SCRIPT'
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          import { join, basename } from "node:path";
+
+          const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${process.env.TAG}`;
+
+          function walk(dir) {
+            const out = [];
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+              const full = join(dir, entry.name);
+              if (entry.isDirectory()) out.push(...walk(full));
+              else out.push(full);
+            }
+            return out;
+          }
+
+          async function assertAsset(name) {
+            const res = await fetch(`${base}/${name}`, { method: "HEAD" });
+            if (res.status !== 200) {
+              throw new Error(`asset "${name}" tidak ada di release (HTTP ${res.status}) - ${base}/${name}`);
+            }
+          }
+
+          const platforms = {};
+          for (const sigPath of walk(process.env.BUNDLE_DIR).filter((p) => p.endsWith(".sig"))) {
+            const artifact = basename(sigPath.slice(0, -4));
+            if (!artifact.endsWith(".nsis.zip")) continue;
+            await assertAsset(artifact);
+            platforms["windows-x86_64"] = {
+              signature: readFileSync(sigPath, "utf8").trim(),
+              url: `${base}/${artifact}`,
+            };
+          }
+
+          if (!platforms["windows-x86_64"]) {
+            throw new Error(`tidak ada .nsis.zip.sig di ${process.env.BUNDLE_DIR}`);
+          }
+          writeFileSync("updater-manifest.json", JSON.stringify({ platforms }, null, 2));
+          console.log(JSON.stringify({ platforms }, null, 2));
+          SCRIPT
+          node /tmp/manifest.mjs
+
+      - name: Upload updater manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-manifest-windows
+          path: updater-manifest.json
+          if-no-files-found: error
+
+  build-macos:
+    name: Build + publish (macos x64)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: validate-updater-keys
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get dotenv
+        shell: bash
+        run: echo ${{ secrets.DOTENV }} | base64 --decode > .env
+
+      - name: Verify C/C++ toolchain (macOS)
+        run: |
+          cmake --version
+          clang --version
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ runner.os }}-x86_64-apple-darwin
+
+      - name: Install frontend deps
+        run: bun install --frozen-lockfile
+
+      - name: Build + publish Tauri app (macos)
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          owner: ${{ github.repository_owner }}
+          repo: ${{ github.event.repository.name }}
+          projectPath: .
+          tauriScript: bunx tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: "Cliptzy v__VERSION__"
+          releaseDraft: false
+          prerelease: false
+          generateReleaseNotes: true
+          uploadUpdaterJson: false
+          args: "--target x86_64-apple-darwin --bundles app,dmg --features gpu-metal"
+          retryAttempts: 3
+
+      - name: Write updater manifest
+        shell: bash
+        env:
+          BUNDLE_DIR: src-tauri/target/x86_64-apple-darwin/release/bundle
+          TAG: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          cat > /tmp/manifest.mjs <<'SCRIPT'
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          import { join, basename } from "node:path";
+
+          const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${process.env.TAG}`;
+
+          function walk(dir) {
+            const out = [];
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+              const full = join(dir, entry.name);
+              if (entry.isDirectory()) out.push(...walk(full));
+              else out.push(full);
+            }
+            return out;
+          }
+
+          // Nama asset di release untuk .app.tar.gz ditambah version + arch
+          // oleh tauri-action, berbeda dari nama file di disk.
+          const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+          const asset = `${conf.productName}_${conf.version}_x64.app.tar.gz`;
+
+          async function assertAsset(name) {
+            const res = await fetch(`${base}/${name}`, { method: "HEAD" });
+            if (res.status !== 200) {
+              throw new Error(`asset "${name}" tidak ada di release (HTTP ${res.status}) - ${base}/${name}`);
+            }
+          }
+
+          const platforms = {};
+          for (const sigPath of walk(process.env.BUNDLE_DIR).filter((p) => p.endsWith(".sig"))) {
+            if (!basename(sigPath.slice(0, -4)).endsWith(".app.tar.gz")) continue;
+            await assertAsset(asset);
+            platforms["darwin-x86_64"] = {
+              signature: readFileSync(sigPath, "utf8").trim(),
+              url: `${base}/${asset}`,
+            };
+          }
+
+          if (!platforms["darwin-x86_64"]) {
+            throw new Error(`tidak ada .app.tar.gz.sig di ${process.env.BUNDLE_DIR}`);
+          }
+          writeFileSync("updater-manifest.json", JSON.stringify({ platforms }, null, 2));
+          console.log(JSON.stringify({ platforms }, null, 2));
+          SCRIPT
+          node /tmp/manifest.mjs
+
+      - name: Upload updater manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-manifest-macos
+          path: updater-manifest.json
+          if-no-files-found: error
+
+  # Build jobs hanya upload manifest. Job ini yang menulis latest.json sekali
+  # jalan setelah semua platform selesai (menghindari race condition).
+  updater-json:
+    name: Generate + upload latest.json
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        run: echo "APP_VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
+
+      - name: Download updater manifests
+        uses: actions/download-artifact@v4
+        with:
+          pattern: updater-manifest-*
+          path: manifests
+
+      - name: Assemble latest.json
+        env:
+          APP_VERSION: ${{ env.APP_VERSION }}
+        run: |
+          cat > /tmp/assemble.mjs <<'SCRIPT'
+          import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+          import { join } from "node:path";
+
+          const platforms = {};
+          for (const dir of readdirSync("manifests")) {
+            const file = join("manifests", dir, "updater-manifest.json");
+            if (!existsSync(file)) continue;
+            Object.assign(platforms, JSON.parse(readFileSync(file, "utf8")).platforms);
+          }
+
+          const expected = ["windows-x86_64", "darwin-x86_64"];
+          const missing = expected.filter((key) => !platforms[key]);
+          if (missing.length > 0) {
+            throw new Error(`platform hilang di latest.json: ${missing.join(", ")}`);
+          }
+
+          const latest = {
+            version: process.env.APP_VERSION,
+            notes: `Cliptzy v${process.env.APP_VERSION}`,
+            pub_date: new Date().toISOString(),
+            platforms,
+          };
+          writeFileSync("latest.json", JSON.stringify(latest, null, 2));
+          console.log(JSON.stringify(latest, null, 2));
+          SCRIPT
+          node /tmp/assemble.mjs
+
+      - name: Upload latest.json to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" latest.json --clobber

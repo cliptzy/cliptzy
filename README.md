@@ -5,3 +5,33 @@ This template should help get you started developing with Vue 3 and TypeScript i
 ## Recommended IDE Setup
 
 - [VS Code](https://code.visualstudio.com/) + [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+
+## Update aplikasi
+
+Cliptzy memakai TauriUpdater. Pengecekan berjalan otomatis saat aplikasi dibuka
+(delay 1,5 detik) dan bisa dipicu manual lewat **Settings → Update Aplikasi → Cek Update**.
+Pembaruan tidak memerlukan login dan tetap bisa dicek dalam mode offline.
+
+Manifest rilis: `https://github.com/cliptzy/cliptzy/releases/latest/download/latest.json`.
+Platform yang didukung updater: Windows x64 (NSIS) dan macOS x64 (app/dmg).
+
+## Rilis baru
+
+1. Pastikan GitHub Secrets berikut tersedia di repo `cliptzy/cliptzy`:
+   - `TAURI_SIGNING_PRIVATE_KEY` — isi dari `~/.tauri/cliptzy.key` (jangan pernah di-commit).
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — opsional; kosongkan jika key tanpa password.
+   - `DOTENV` — konfigurasi lingkungan yang sudah dipakai workflow lama.
+2. Bump versi di **empat** file: `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml`, dan entri paket `cliptzy` di `src-tauri/Cargo.lock`.
+3. Commit, lalu buat tag dan push:
+   ```bash
+   git tag -a vX.Y.Z -m "Cliptzy vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+4. Workflow `.github/workflows/release.yml` akan: memvalidasi pasangan kunci,
+   membangun Windows + macOS, lalu menghasilkan dan meng-upload `latest.json`.
+5. Verifikasi aset di halaman release: `*.nsis.zip` + `.sig`,
+   `*.app.tar.gz` + `.sig`, dan `latest.json` dengan entri
+   `windows-x86_64` serta `darwin-x86_64`.
+
+Rencana implementasi lengkap ada di `UPDATER_PLAN.md`; detail teknis ada di `AGENTS.md` §4.50.

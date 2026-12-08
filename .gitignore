@@ -62,6 +62,7 @@ Thumbs.db
 # =========================
 # Application Data & Runtime
 # =========================
+output/
 bin/
 cache/
 config.json

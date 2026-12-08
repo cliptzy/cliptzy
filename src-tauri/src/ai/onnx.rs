@@ -1,9 +1,26 @@
 use crate::error::CliptzyError;
 use once_cell::sync::OnceCell;
-use ort::session::Session;
+use ort::{environment::Environment, session::Session};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+
+/// ONNX Runtime hanya mengizinkan satu `Environment` per proses.
+/// Seluruh sesi model dibuat dari environment singleton yang sama.
+/// Hasil `Err` juga disimpan agar inisialisasi tidak dicoba ulang terus-menerus.
+static ORT_ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
+
+fn ort_environment() -> Result<&'static Environment, CliptzyError> {
+    let env = ORT_ENVIRONMENT.get_or_init(|| {
+        ort::init()
+            .with_name("cliptzy")
+            .with_telemetry(false)
+            .build()
+            .map_err(|e| format!("Gagal inisialisasi ONNX Runtime: {}", e))
+    });
+    env.as_ref()
+        .map_err(|e| CliptzyError::Model(e.clone()))
+}
 
 /// Direktori penyimpanan seluruh model ONNX / ML lokal.
 fn models_dir() -> PathBuf {
@@ -267,8 +284,9 @@ impl OnnxModelManager {
             #[cfg(target_os = "windows")]
             {
                 use ort::ep;
+                let env = ort_environment()?;
                 let try_dml = (|| -> Result<Session, CliptzyError> {
-                    let mut builder = Session::builder()
+                    let mut builder = Session::builder(env)
                         .map_err(|e| CliptzyError::Model(format!("DirectML builder error: {}", e)))?;
                     builder = builder
                         .with_execution_providers([ep::DirectML::default().build()])
@@ -293,7 +311,7 @@ impl OnnxModelManager {
                             self.model_name,
                             err
                         );
-                        Session::builder()
+                        Session::builder(env)
                             .map_err(|e| CliptzyError::Model(format!("Failed to build CPU session: {}", e)))?
                             .commit_from_file(&self.model_path)
                             .map_err(|e| CliptzyError::Model(format!("Failed to load ONNX model on CPU: {}", e)))?
@@ -302,7 +320,8 @@ impl OnnxModelManager {
             }
             #[cfg(not(target_os = "windows"))]
             {
-                Session::builder()
+                let env = ort_environment()?;
+                Session::builder(env)
                     .map_err(|e| CliptzyError::Model(format!("Failed to build session: {}", e)))?
                     .commit_from_file(&self.model_path)
                     .map_err(|e| CliptzyError::Model(format!("Failed to load ONNX model: {}", e)))?

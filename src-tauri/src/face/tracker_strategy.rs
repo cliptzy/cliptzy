@@ -90,9 +90,11 @@ pub fn track_faces_in_frames(
                     curr_pyr,
                     &[*prev_pt],
                     None,
-                    15,
-                    30,
-                    optical_flow_lk::DEFAULT_MIN_EIGEN_THRESHOLD,
+                    optical_flow_lk::TrackParams {
+                        window_size: 15,
+                        max_iterations: 30,
+                        min_eigen_threshold: optical_flow_lk::DEFAULT_MIN_EIGEN_THRESHOLD,
+                    },
                 );
 
                 if let Some(res) = next_res.first() {

@@ -45,6 +45,7 @@ import IconLayers from '~icons/lucide/layers';
 import IconUpload from '~icons/lucide/upload';
 import IconImages from '~icons/lucide/image';
 import IconBoxes from '~icons/lucide/boxes';
+import IconRefreshCw from '~icons/lucide/refresh-cw';
 
 // Sections
 import ProfileSection from '../components/settings/ProfileSection.vue';
@@ -57,6 +58,7 @@ import CompilationSettingsSection from '../components/settings/CompilationSettin
 import UploadSection from '../components/settings/UploadSection.vue';
 import BrollAssetsSection from '../components/settings/BrollAssetsSection.vue';
 import ModelsSection from '../components/settings/ModelsSection.vue';
+import UpdateSection from '../components/settings/UpdateSection.vue';
 
 const tabs = [
   { id: 'profile', label: 'Profil Sistem', icon: IconUser, component: ProfileSection },
@@ -69,6 +71,7 @@ const tabs = [
   { id: 'output', label: 'Render & Output', icon: IconFileVideo, component: OutputSection },
   { id: 'compilation', label: 'Mode Kompilasi', icon: IconLayers, component: CompilationSettingsSection },
   { id: 'upload', label: 'Auto Upload', icon: IconUpload, component: UploadSection },
+  { id: 'update', label: 'Update Aplikasi', icon: IconRefreshCw, component: UpdateSection },
 ];
 
 const activeTab = ref(tabs[0].id);

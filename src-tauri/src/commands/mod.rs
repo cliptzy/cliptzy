@@ -5,4 +5,5 @@ pub mod cookies;
 pub mod emotion;
 pub mod sync;
 pub mod system;
+pub mod update;
 pub mod video;

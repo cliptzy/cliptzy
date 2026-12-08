@@ -180,6 +180,8 @@ pub async fn test_youtube_cookies(browser_name: String) -> Result<serde_json::Va
             || err_str.contains("Missing required Visitor Data")
         {
             reason = "Cookies kedaluwarsa atau ditolak oleh YouTube. Silakan export cookies baru dari browser.";
+        } else if err_str.contains("new_player_ytcfg") {
+            reason = "yt-dlp terkena bug upstream (rilis 2026.12.06). Buka Settings → Dependensi Eksternal lalu klik 'Perbarui' pada yt-dlp untuk memasang versi stabil yang aman.";
         }
 
         Ok(serde_json::json!({

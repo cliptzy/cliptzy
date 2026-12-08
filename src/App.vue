@@ -5,6 +5,7 @@ import { useRoute } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import AppShell from "./components/AppShell.vue";
 import BlankLayout from "./layouts/BlankLayout.vue";
+import { startAutoUpdateCheck } from "./composables/useUpdater";
 
 const route = useRoute();
 
@@ -27,6 +28,7 @@ onMounted(async () => {
     } catch (error) {
         console.error("Failed to get system specs or settings:", error);
     }
+    startAutoUpdateCheck();
 });
 
 const closeApp = async () => {
