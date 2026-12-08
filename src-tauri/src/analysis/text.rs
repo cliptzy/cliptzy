@@ -160,7 +160,7 @@ fn load_transcript_segments(input_path: &Path) -> Result<Vec<TranscriptSegment>,
 #[async_trait::async_trait]
 impl EmotionAnalyzer for TextSentimentAnalyzer {
     fn name(&self) -> &str {
-        "Multilingual Text Emotion Analyzer (MiniLM ONNX)"
+        "Multilingual Text Emotion Analyzer (Thymos ONNX)"
     }
 
     async fn analyze(
