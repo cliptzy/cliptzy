@@ -20,6 +20,7 @@ export const importDatabase = (source: string) =>
 export const vacuumDatabase = () => invoke<void>("vacuum_database");
 export const clearCache = (kind?: string) =>
   invoke<number>("clear_cache", { kind: kind ?? null });
+export const purgeData = (target: string) => invoke<number>("purge_data", { target });
 export const getSetting = (key: string) =>
   invoke<string | null>("get_setting", { key });
 export const setSetting = (key: string, valueJson: string) =>

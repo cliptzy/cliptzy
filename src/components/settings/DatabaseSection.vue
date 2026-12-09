@@ -43,6 +43,36 @@
     </p>
 
     <div class="border-t border-neutral pt-4 flex flex-col gap-2">
+      <div class="flex flex-col">
+        <span class="text-sm font-bold text-base-content">Bersihkan Data</span>
+        <span class="text-[10px] text-secondary">
+          Hapus cache/data yang memengaruhi hasil klip. Tombol Hapus perlu diklik dua kali
+          (konfirmasi) dan otomatis batal setelah 3 detik.
+        </span>
+      </div>
+
+      <div
+        v-for="row in purgeRows"
+        :key="row.target"
+        class="flex items-center justify-between gap-3 bg-base-200/50 border border-neutral px-3 py-2 rounded-none"
+      >
+        <div class="flex flex-col">
+          <span class="text-xs font-bold text-base-content">{{ row.label }}</span>
+          <span class="text-[10px] text-secondary">{{ row.description }}</span>
+        </div>
+        <CButton
+          :variant="armed === row.target ? 'danger-soft' : 'secondary'"
+          size="xs"
+          :loading="purging === row.target"
+          :disabled="busy && purging !== row.target"
+          @click="onPurge(row.target)"
+        >
+          {{ armed === row.target ? "Yakin?" : "Hapus" }}
+        </CButton>
+      </div>
+    </div>
+
+    <div class="border-t border-neutral pt-4 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-3">
         <div class="flex flex-col">
           <span class="text-sm font-bold text-base-content">Level Log</span>
@@ -79,6 +109,7 @@ import {
   exportDatabase,
   importDatabase,
   listTables,
+  purgeData,
   vacuumDatabase,
   type DatabaseInfo,
   type TableInfo,
@@ -188,6 +219,74 @@ const onClearCache = async () => {
     appStore.addToast({ title: "Gagal membersihkan cache", message: String(error), type: "error" });
   } finally {
     busy.value = false;
+  }
+};
+
+// --- Bersihkan Data (konfirmasi dua klik) ---
+const purgeRows = [
+  {
+    target: "transcripts",
+    label: "Cache Transkrip (Whisper)",
+    description: "Subtitle & emosi teks dihitung ulang saat render berikutnya.",
+  },
+  {
+    target: "emotions",
+    label: "Cache Emosi & Jadwal Efek",
+    description: "Analisis emosi, skor fusion, serta SFX/VFX terjadwal dibuat ulang.",
+  },
+  {
+    target: "search_cache",
+    label: "Cache Pencarian Aset",
+    description: "Hasil pencarian MyInstants/VFX diambil ulang dari internet.",
+  },
+  {
+    target: "pipeline_cache",
+    label: "Semua Cache Pipeline",
+    description: "Mencakup transkrip, emosi, dan sinkronisasi restreamer.",
+  },
+  {
+    target: "jobs",
+    label: "Riwayat Job",
+    description: "Daftar aktivitas di Dashboard/Library. Output klip tidak terhapus.",
+  },
+  {
+    target: "render_queue",
+    label: "Antrean Render Selesai",
+    description: "Job selesai/gagal/batal beserta log-nya. Job aktif dipertahankan.",
+  },
+  {
+    target: "download_queue",
+    label: "Riwayat Unduhan Aset",
+    description: "Catatan unduhan SFX/VFX. File aset tetap ada.",
+  },
+] as const;
+
+const armed = ref<string | null>(null);
+const purging = ref<string | null>(null);
+let armedTimer: ReturnType<typeof setTimeout> | undefined;
+
+const onPurge = async (target: string) => {
+  if (armed.value !== target) {
+    armed.value = target;
+    clearTimeout(armedTimer);
+    armedTimer = setTimeout(() => (armed.value = null), 3000);
+    return;
+  }
+  clearTimeout(armedTimer);
+  armed.value = null;
+  purging.value = target;
+  try {
+    const removed = await purgeData(target);
+    appStore.addToast({
+      title: "Data dibersihkan",
+      message: `${removed} baris dihapus.`,
+      type: "success",
+    });
+    await refresh();
+  } catch (error) {
+    appStore.addToast({ title: "Gagal membersihkan data", message: String(error), type: "error" });
+  } finally {
+    purging.value = null;
   }
 };
 

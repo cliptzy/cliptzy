@@ -210,6 +210,7 @@ pub fn run() {
             commands::queue::retry_render_job,
             commands::queue::clear_finished_jobs,
             commands::queue::get_job_effects,
+            commands::database::purge_data,
             commands::ai::list_onnx_models,
             commands::ai::download_onnx_model,
             commands::ai::delete_onnx_model,

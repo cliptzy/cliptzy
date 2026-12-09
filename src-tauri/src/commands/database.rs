@@ -120,6 +120,56 @@ pub async fn vacuum_database() -> Result<(), CliptzyError> {
     .await
 }
 
+/// Hapus data tertentu yang dapat memengaruhi hasil output klip.
+/// Target divalidasi ketat di backend; nilai tak dikenal ditolak.
+#[tauri::command]
+pub async fn purge_data(target: String) -> Result<usize, CliptzyError> {
+    crate::db::with_async(move |conn| {
+        let removed = match target.as_str() {
+            // Hasil transkripsi Whisper (dipakai subtitle & emosi teks).
+            "transcripts" => conn.execute(
+                "DELETE FROM cache_entries WHERE kind='pipeline' AND cache_key LIKE '%transcript_%'",
+                [],
+            )?,
+            // Analisis emosi + jadwal SFX/VFX yang diturunkan darinya.
+            "emotions" => conn.execute(
+                "DELETE FROM cache_entries WHERE kind='pipeline' AND cache_key LIKE '%emotions_%'",
+                [],
+            )?,
+            // Seluruh cache pipeline job (transkrip, emosi, sinkronisasi restreamer, dll.).
+            "pipeline_cache" => conn.execute("DELETE FROM cache_entries WHERE kind='pipeline'", [])?,
+            // Cache pencarian aset MyInstants/VFX.
+            "search_cache" => conn.execute(
+                "DELETE FROM cache_entries WHERE kind IN ('myinstants_search','vfx_search')",
+                [],
+            )?,
+            // Riwayat job untuk Dashboard/Library.
+            "jobs" => conn.execute("DELETE FROM jobs", [])?,
+            // Antrean render: hanya job yang sudah selesai agar job aktif tidak rusak.
+            "render_queue" => {
+                conn.execute(
+                    "DELETE FROM job_logs WHERE job_id IN
+                        (SELECT id FROM render_jobs WHERE status IN ('done','failed','cancelled'))",
+                    [],
+                )? + conn.execute(
+                    "DELETE FROM render_jobs WHERE status IN ('done','failed','cancelled')",
+                    [],
+                )?
+            }
+            // Riwayat unduhan aset SFX/VFX.
+            "download_queue" => conn.execute("DELETE FROM download_queue", [])?,
+            other => {
+                return Err(CliptzyError::Config(format!(
+                    "Target purge tidak dikenal: {}",
+                    other
+                )));
+            }
+        };
+        Ok(removed)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn clear_cache(kind: Option<String>) -> Result<usize, CliptzyError> {
     crate::db::with_async(move |conn| {
