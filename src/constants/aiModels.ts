@@ -32,8 +32,8 @@ export const OLLAMA_MODELS = [
 export const WHISPER_MODELS = [
   { value: "tiny", label: "Tiny (Cepat)" },
   { value: "base", label: "Base" },
-  { value: "small", label: "Small (Rekomendasi)" },
+  { value: "small", label: "Small" },
   { value: "medium", label: "Medium" },
   { value: "large-v3", label: "Large v3" },
-  { value: "large-v3-turbo", label: "Large v3 Turbo" },
+  { value: "large-v3-turbo", label: "Large v3 Turbo (Rekomendasi)" },
 ] as const;

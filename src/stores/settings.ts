@@ -170,7 +170,7 @@ const defaultSettings: AppConfig = {
   subtitle: {
     enabled: true,
     style: "plain",
-    whisper_model: "small",
+    whisper_model: "large-v3-turbo",
     font: "Arial",
     fonts_dir: null,
     location: "bottom",

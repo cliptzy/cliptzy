@@ -4,7 +4,7 @@ impl Default for SubtitleConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            whisper_model: "small".to_string(),
+            whisper_model: "large-v3-turbo".to_string(),
             font: "Bangers".to_string(),
             fonts_dir: Some("assets/fonts".to_string()),
             location: "bottom".to_string(),
