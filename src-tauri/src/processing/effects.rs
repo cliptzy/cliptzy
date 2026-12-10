@@ -32,6 +32,12 @@ pub struct VideoEffect {
     /// Durasi tersimpan (detik), diisi dari DB/probe. `None` = probe saat dipakai.
     #[serde(default)]
     pub duration_sec: Option<f64>,
+    /// Jumlah job berbeda yang pernah memakai aset ini (untuk rotasi).
+    #[serde(default)]
+    pub use_count: u32,
+    /// Waktu terakhir dipakai, epoch millis (0 = belum pernah).
+    #[serde(default)]
+    pub last_used_at: i64,
 }
 
 /// Probe durasi media (video maupun audio) via ffprobe.

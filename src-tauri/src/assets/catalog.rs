@@ -12,6 +12,8 @@ fn kind_str(kind: AssetKind) -> &'static str {
 }
 
 fn load(kind: AssetKind) -> Vec<VideoEffect> {
+    // Ambil statistik pemakaian SEBELUM mengunci koneksi DB (hindari nested lock).
+    let usage = crate::assets::usage::stats();
     let result = crate::db::with(|conn| {
         let mut stmt = conn.prepare(
             "SELECT id, name, file_path, key_color, description, tags_json, source, enabled, duration_sec
@@ -34,6 +36,10 @@ fn load(kind: AssetKind) -> Vec<VideoEffect> {
         let mut effects = Vec::new();
         for row in rows {
             let (id, name, file_path, key_color, description, tags_json, source, enabled, duration_sec) = row?;
+            let (use_count, last_used_at) = usage
+                .get(&id)
+                .copied()
+                .unwrap_or((0, 0));
             let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
             let mut emo_stmt = conn.prepare(
                 "SELECT emotion FROM asset_emotions WHERE asset_id=?1 ORDER BY emotion",
@@ -60,6 +66,8 @@ fn load(kind: AssetKind) -> Vec<VideoEffect> {
                 description,
                 tags,
                 duration_sec,
+                use_count: use_count.max(0) as u32,
+                last_used_at,
             });
         }
         Ok(effects)
@@ -193,6 +201,8 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<(), CliptzyError> {
 /// Query cepat untuk fitur on-demand SFX: cari aset aktif dengan emosi &
 /// durasi yang pas. Dipakai oleh arbitre/rencana SFX otomatis.
 pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<VideoEffect> {
+    // Ambil statistik pemakaian SEBELUM mengunci koneksi DB (hindari nested lock).
+    let usage = crate::assets::usage::stats();
     let result = crate::db::with(|conn| {
         let mut stmt = conn.prepare(
             "SELECT DISTINCT a.id, a.name, a.file_path, a.key_color, a.description,
@@ -222,6 +232,7 @@ pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<V
         let mut out = Vec::new();
         for row in rows {
             let (id, name, file_path, key_color, description, tags_json, source, _enabled, duration_sec) = row?;
+            let (use_count, last_used_at) = usage.get(&id).copied().unwrap_or((0, 0));
             out.push(VideoEffect {
                 name,
                 file: std::path::Path::new(&file_path)
@@ -238,6 +249,8 @@ pub fn find_matching(kind: AssetKind, emotion: &str, max_duration: f64) -> Vec<V
                 description,
                 tags: serde_json::from_str(&tags_json).unwrap_or_default(),
                 duration_sec,
+                use_count: use_count.max(0) as u32,
+                last_used_at,
             });
         }
         Ok(out)

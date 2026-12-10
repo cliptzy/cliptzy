@@ -138,6 +138,16 @@ impl ClipVideoUseCase {
             })
             .collect();
 
+        // Catat pemakaian aset per job (idempoten) sebagai dasar rotasi
+        // SFX/VFX pada job-job berikutnya.
+        if let Some(job_id) = self.ctx.job_id.as_deref() {
+            for effect in &effective_scheduled_effects {
+                if let Some(id) = effect.effect.id.as_deref() {
+                    crate::assets::usage::record(id, job_id);
+                }
+            }
+        }
+
         if !self.ctx.config.ai.use_builtin_fx && !scheduled_builtin_effects.is_empty() {
             emit_progress(
                 &self.ctx.app_handle,

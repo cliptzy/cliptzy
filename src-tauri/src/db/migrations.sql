@@ -94,3 +94,12 @@ CREATE TABLE IF NOT EXISTS job_logs (
   detail TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_job_logs ON job_logs(job_id, id);
+
+-- v3: jejak pemakaian aset (SFX/VFX) per job untuk rotasi anti-pengulangan.
+CREATE TABLE IF NOT EXISTS asset_usage (
+  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  job_id TEXT NOT NULL,
+  used_at INTEGER NOT NULL,
+  PRIMARY KEY (asset_id, job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_asset_usage_job ON asset_usage(job_id);

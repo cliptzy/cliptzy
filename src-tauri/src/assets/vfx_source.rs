@@ -319,5 +319,7 @@ async fn download_one(
         description: item.tags.join(", "),
         tags: item.tags.clone(),
         duration_sec: crate::processing::effects::probe_duration(&dest),
+        use_count: 0,
+        last_used_at: 0,
     })
 }

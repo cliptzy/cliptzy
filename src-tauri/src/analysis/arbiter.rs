@@ -14,6 +14,9 @@ use tokio::sync::broadcast::Sender;
 
 static RE_JSON_FENCE: OnceLock<Regex> = OnceLock::new();
 
+/// Batas pemakaian ulang aset sebelum sistem mencari SFX baru (rotasi).
+const PREFER_MAX_USES: u32 = 1;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranscriptSnippet {
     pub start: f64,
@@ -193,6 +196,9 @@ fn candidate_effects<'a>(
 
     // Urutkan berdasarkan kecocokan durasi: yang muat dalam jendela segmen di depan,
     // paling pas (durasi terbesar yang masih muat) lebih dulu.
+    // Kedua: rotasi pemakaian — efek paling jarang dipakai (use_count terkecil,
+    // lalu last_used_at terlama) didahulukan agar job berurutan tidak memakai
+    // SFX/VFX yang sama terus-menerus.
     matched.sort_by(|a, b| {
         let da = a.duration();
         let db = b.duration();
@@ -201,8 +207,16 @@ fn candidate_effects<'a>(
         match (a_fits, b_fits) {
             (true, false) => std::cmp::Ordering::Less,
             (false, true) => std::cmp::Ordering::Greater,
-            (true, true) => db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal),
-            _ => da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal),
+            (true, true) => db
+                .partial_cmp(&da)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.use_count.cmp(&b.use_count))
+                .then_with(|| a.last_used_at.cmp(&b.last_used_at)),
+            _ => da
+                .partial_cmp(&db)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.use_count.cmp(&b.use_count))
+                .then_with(|| a.last_used_at.cmp(&b.last_used_at)),
         }
     });
     matched
@@ -292,7 +306,13 @@ impl ContextArbiter {
                 emotion,
                 *window,
             );
-            if !matching.is_empty() {
+            // Anggap tersedia hanya jika masih ada kandidat yang relatif segar.
+            // Begitu semua kandidat pernah dipakai lebih dari satu job, cari
+            //SFX baru meskipun katalog tidak kosong.
+            let has_fresh = matching
+                .iter()
+                .any(|effect| effect.use_count <= PREFER_MAX_USES);
+            if has_fresh {
                 continue;
             }
 
@@ -1259,6 +1279,8 @@ mod tests {
             description: description.to_string(),
             tags: vec![tag.to_string()],
             duration_sec: Some(1.5),
+            use_count: 0,
+            last_used_at: 0,
         }
     }
 
@@ -1275,6 +1297,24 @@ mod tests {
 
         let surrender = candidate_effects(&effects, EmotionLabel::Fear, true, 4.0);
         assert!(surrender.iter().any(|e| e.name == "clip_b"));
+    }
+
+    #[test]
+    fn candidate_effects_rotates_least_used_first() {
+        let mut old = fixture("sfx_old", "shock", "loud reaction", "boom");
+        old.use_count = 4;
+        old.last_used_at = 1000;
+        let mut fresh = fixture("sfx_fresh", "shock", "loud reaction", "boom");
+        fresh.use_count = 0;
+        let mut middle = fixture("sfx_middle", "shock", "loud reaction", "boom");
+        middle.use_count = 1;
+        middle.last_used_at = 500;
+
+        let effects = vec![old, middle, fresh];
+        let candidates = candidate_effects(&effects, EmotionLabel::Shock, false, 4.0);
+        assert_eq!(candidates[0].name, "sfx_fresh");
+        assert_eq!(candidates[1].name, "sfx_middle");
+        assert_eq!(candidates[2].name, "sfx_old");
     }
 
     #[test]

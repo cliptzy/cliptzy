@@ -32,11 +32,11 @@ impl DbHandle {
     fn migrate_schema(&self) -> Result<(), CliptzyError> {
         let conn = self.conn.lock().map_err(lock_error)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version < 2 {
-            // migrations.sql idempoten (IF NOT EXISTS) — aman dijalankan ulang dari v1.
+        if version < 3 {
+            // migrations.sql idempoten (IF NOT EXISTS) — aman dijalankan ulang dari v1/v2.
             let tx = conn.unchecked_transaction()?;
             tx.execute_batch(include_str!("migrations.sql"))?;
-            tx.pragma_update(None, "user_version", 2)?;
+            tx.pragma_update(None, "user_version", 3)?;
             tx.commit()?;
         }
         Ok(())
