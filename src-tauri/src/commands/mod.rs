@@ -1,12 +1,10 @@
 pub mod ai;
 pub mod assets;
-pub mod auth;
 pub mod config;
 pub mod cookies;
 pub mod database;
 pub mod emotion;
 pub mod queue;
-pub mod sync;
 pub mod system;
 pub mod update;
 pub mod video;

@@ -1,7 +1,6 @@
 pub mod ai;
 pub mod analysis;
 pub mod assets;
-pub mod auth;
 pub mod channels;
 pub mod commands;
 pub mod config;
@@ -15,7 +14,6 @@ pub mod orchestrator;
 pub mod paths;
 pub mod queue;
 pub mod processing;
-pub mod supabase;
 pub mod system;
 pub mod transcription;
 pub mod tts;
@@ -141,12 +139,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(Arc::new(supabase::SupabaseClient::new().unwrap_or_else(
-            |e| {
-                log::warn!("Supabase tidak tersedia, menjalankan mode offline: {}", e);
-                supabase::SupabaseClient::offline()
-            },
-        )))
         .manage(AppState {
             cancel_token: Mutex::new(None),
             update_state: update::UpdateStateStore::new(),
@@ -232,15 +224,6 @@ pub fn run() {
             commands::emotion::analyze_emotions,
             commands::ai::fetch_openai_models,
             commands::ai::ask_agent,
-            commands::auth::login_with_google,
-            commands::auth::logout,
-            commands::auth::get_user_id,
-            commands::auth::is_supabase_available,
-            commands::sync::sync_config_up,
-            commands::sync::sync_config_down,
-            commands::sync::upload_file,
-            commands::sync::download_file,
-            commands::auth::get_user_info,
             orchestrator::scan::scan_video,
             deps::manager::check_dependencies,
             deps::manager::install_dependencies,

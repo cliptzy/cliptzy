@@ -130,10 +130,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Get dotenv
-        shell: bash
-        run: echo ${{ secrets.DOTENV }} | base64 --decode > .env
-
       - name: Cache Vulkan SDK (Windows)
         id: cache-vulkan
         uses: actions/cache@v4
@@ -257,10 +253,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Get dotenv
-        shell: bash
-        run: echo ${{ secrets.DOTENV }} | base64 --decode > .env
 
       - name: Verify C/C++ toolchain (macOS)
         run: |
