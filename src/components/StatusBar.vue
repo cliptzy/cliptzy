@@ -8,12 +8,6 @@
     }"
   >
     <div class="flex items-center gap-3 h-full">
-          <!-- Auth Status -->
-      <div class="flex items-center gap-1.5 hover:opacity-100 cursor-pointer transition-opacity h-full px-1" :title="auth.isLoggedIn ? `Logged in as ${auth.email}` : 'Not authenticated'">
-        <div class="w-1.5 h-1.5 rounded-none" :class="auth.isLoggedIn ? 'bg-success' : 'bg-error'"></div>
-        <span class="text-secondary">{{ auth.isLoggedIn ? (auth.email || 'Connected') : 'Offline' }}</span>
-      </div>
-
       <!-- Processing Status -->
       <div class="flex items-center gap-1.5 h-full px-1" v-if="appStore.isProcessing">
         <svg class="w-3 h-3 animate-spin text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -89,11 +83,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { useAuthStore } from '../stores/auth';
 import { useAppStore } from '../stores/app';
 import { useSystemMetrics } from '../composables/useSystemMetrics';
 
-const auth = useAuthStore();
 const appStore = useAppStore();
 const route = useRoute();
 

@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { ref, onMounted } from "vue";
 
 import { invoke } from "@tauri-apps/api/core";
 import AppShell from "./components/AppShell.vue";
-import BlankLayout from "./layouts/BlankLayout.vue";
 import { startAutoUpdateCheck } from "./composables/useUpdater";
-
-const route = useRoute();
 
 interface SystemSpecs {
     meets_requirements: boolean;
@@ -35,9 +31,6 @@ const closeApp = async () => {
     await invoke("exit_app", { code: 1 });
 };
 
-const layout = computed(() => {
-    return route.name === "login" ? BlankLayout : AppShell;
-});
 </script>
 
 <template>
@@ -102,7 +95,7 @@ const layout = computed(() => {
     </div>
 
     <div v-else>
-        <component :is="layout" />
+        <AppShell />
     </div>
 </template>
 

@@ -1,85 +1,5 @@
 <template>
- <!-- Profil Sistem -->
- <div
- class="bg-base-100 "
- >
- <h2
- class="text-lg font-black text-base-content tracking-wide flex items-center gap-2"
- >
- <IconUser class="w-5 h-5" /> Profil Sistem
- </h2>
- <div class="flex items-center justify-between group mt-auto">
- <div class="flex items-center gap-3">
- <img
- v-if="auth.avatarUrl"
- :src="auth.avatarUrl"
- class="w-12 h-12 rounded-none border-2 border-neutral"
- />
- <div
- v-else
- class="w-12 h-12 rounded-none bg-base-200 flex items-center justify-center text-secondary font-bold text-xl border-2 border-neutral"
- >
- {{
- auth.displayName
- ? auth.displayName.charAt(0).toUpperCase()
- : "U"
- }}
- </div>
- <div class="flex flex-col min-w-0">
- <span
- class="font-bold text-base-content text-base truncate"
- >{{ auth.displayName || "Google User" }}</span
- >
- <span
- class="text-xs text-secondary truncate"
- >{{ auth.email || "Email tidak tersedia" }}</span
- >
- </div>
- </div>
- <div class="flex flex-col items-end gap-2">
- <span
- class="text-[10px] font-medium text-secondary bg-base-200 px-2 py-0.5 rounded-none border border-neutral"
- >Tersinkronisasi</span
- >
- <button
- @click="handleLogout"
- class="text-[10px] font-bold text-error hover:underline"
- >
- Logout
- </button>
- </div>
- </div>
- </div>
-
- <!-- Sinkronisasi Cloud -->
- <div class="bg-base-100 border border-neutral p-6 flex flex-col justify-between gap-2">
- <h2
- class="text-lg font-black text-base-content tracking-wide flex items-center gap-2"
- >
- <IconCloud class="w-5 h-5" /> Sinkronisasi Cloud
- </h2>
- <div class="flex gap-2 mt-auto">
- <CButton
- @click="backupConfig"
- :disabled="isSyncing"
- variant="primary"
- class="flex-1"
- >
- <IconUploadCloud class="w-4 h-4" />
- {{ isSyncing ? "Memproses..." : "Backup" }}
- </CButton>
- <CButton
- @click="restoreConfig"
- :disabled="isSyncing"
- variant="secondary"
- class="flex-1"
- >
- <IconDownloadCloud class="w-4 h-4" /> Restore
- </CButton>
- </div>
- </div>
-
- <!-- Akun Sosial -->
+  <!-- Akun Sosial -->
  <div class="bg-base-100 border border-neutral p-6 flex flex-col gap-5">
  <h2
  class="text-lg font-black text-base-content tracking-wide flex items-center gap-2 shrink-0"
@@ -341,29 +261,19 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
-import { useRouter } from "vue-router";
 import { useAppStore } from "../../stores/app";
-import { useAuthStore } from "../../stores/auth";
 import { useSettingsStore } from "../../stores/settings";
 import { invoke } from "@tauri-apps/api/core";
 
 // Icons
-import IconUser from "~icons/lucide/user";
 import IconLink from "~icons/lucide/link";
 import IconHardDrive from "~icons/lucide/hard-drive";
 import IconYoutube from "~icons/lucide/youtube";
 import IconTiktok from "~icons/lucide/smartphone";
 import IconTrash2 from "~icons/lucide/trash-2";
 import IconHash from "~icons/lucide/hash";
-import IconCloud from "~icons/lucide/cloud";
-import IconUploadCloud from "~icons/lucide/upload-cloud";
-import IconDownloadCloud from "~icons/lucide/download-cloud";
-
 const appStore = useAppStore();
-const auth = useAuthStore();
 const settings = useSettingsStore();
-const router = useRouter();
-
 const isTestingCookies = ref(false);
 
 const testCookies = async () => {
@@ -426,61 +336,9 @@ const parsedHashtags = computed(() => {
 const outputSize = ref(0.0);
 const isCalculatingSize = ref(true);
 const isClearing = ref(false);
-const isSyncing = ref(false);
 const installedBrowsers = ref<string[]>([]);
 
-const backupConfig = async () => {
- isSyncing.value = true;
- try {
- const configData = JSON.parse(JSON.stringify(settings.config));
- await invoke("sync_config_up", { configDict: configData });
- appStore.addToast({
- type: "success",
- title: "Backup Berhasil",
- message: "Konfigurasi telah disimpan ke Supabase.",
- });
- } catch (e: any) {
- appStore.addToast({
- type: "error",
- title: "Backup Gagal",
- message: e.toString(),
- });
- } finally {
- isSyncing.value = false;
- }
-};
 
-const restoreConfig = async () => {
- isSyncing.value = true;
- try {
- const configData = await invoke<any>("sync_config_down");
- if (configData) {
- settings.config = { ...settings.config, ...configData };
- await invoke("save_config_file", {
- configJson: JSON.stringify(settings.config),
- });
- appStore.addToast({
- type: "success",
- title: "Restore Berhasil",
- message: "Konfigurasi telah dipulihkan.",
- });
- } else {
- appStore.addToast({
- type: "error",
- title: "Restore Gagal",
- message: "Tidak ada data backup ditemukan.",
- });
- }
- } catch (e: any) {
- appStore.addToast({
- type: "error",
- title: "Restore Gagal",
- message: e.toString(),
- });
- } finally {
- isSyncing.value = false;
- }
-};
 
 const calculateDashOffset = () => {
  // Max storage display is arbitrary, let's assume 10GB scale for the visual circle
@@ -536,10 +394,6 @@ const clearCache = async () => {
  }
 };
 
-const handleLogout = async () => {
- await auth.logout();
- router.push("/login");
-};
 </script>
 
 
