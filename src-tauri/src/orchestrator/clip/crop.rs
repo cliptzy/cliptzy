@@ -245,7 +245,16 @@ impl ClipVideoUseCase {
         }
 
         let emotion_cache_path = cache_file(&self.ctx.job_dir, &format!("emotions_{}.json", idx));
-        let ass_out = self.ctx.job_dir.join(format!("debug_boxes_{}.ass", idx));
+        let whisper_model = if self.ctx.config.subtitle.whisper_model.is_empty() {
+            "tiny".to_string()
+        } else {
+            self.ctx.config.subtitle.whisper_model.clone()
+        };
+        let ass_out = self.ctx.job_dir.join(format!(
+            "debug_boxes_{}_{}.ass",
+            idx,
+            crate::orchestrator::job_cache::sanitize_cache_token(&whisper_model)
+        ));
 
         crate::transcription::ass_writer::try_generate_emotion_debug_ass(
             source_video,

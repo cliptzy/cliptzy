@@ -178,7 +178,11 @@ impl ClipVideoUseCase {
             let transcript_cache: Option<SegmentTranscriptCacheEntry> =
                 read_json_cache(&transcript_cache_path);
 
-            let osd_out = self.ctx.job_dir.join(format!("debug_osd_{}.ass", idx));
+            let osd_out = self.ctx.job_dir.join(format!(
+                "debug_osd_{}_{}.ass",
+                idx,
+                sanitize_cache_token(&whisper_model)
+            ));
             crate::transcription::ass_writer::generate_msi_afterburner_osd(
                 current_video,
                 &emotion_cache_path,
@@ -238,7 +242,13 @@ impl ClipVideoUseCase {
                 sanitize_cache_token(&whisper_model)
             ),
         );
-        let ass_path = self.ctx.job_dir.join(format!("subtitles_{}.ass", idx));
+        // Nama ASS menyertakan model Whisper: ganti model harus menghasilkan
+        // file baru, bukan memakai ulang subtitle dari model lama.
+        let ass_path = self.ctx.job_dir.join(format!(
+            "subtitles_{}_{}.ass",
+            idx,
+            sanitize_cache_token(&whisper_model)
+        ));
 
         let source_video = self.ctx.job_dir.join(format!("source_{}.mp4", idx));
         let video_for_transcript = if source_video.exists() {
@@ -417,6 +427,12 @@ impl ClipVideoUseCase {
                     source_fingerprint: source_fp,
                     segments: segments.clone(),
                 },
+            );
+            // Buang transcript model lain untuk segmen ini (housekeeping).
+            crate::orchestrator::job_cache::prune_other_transcripts(
+                &self.ctx.job_dir,
+                idx,
+                &transcript_cache_path.to_string_lossy(),
             );
         }
 

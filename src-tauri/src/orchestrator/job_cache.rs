@@ -93,6 +93,25 @@ pub fn write_json_cache<T: Serialize>(path: &Path, value: &T) -> Result<(), Clip
     })
 }
 
+/// Hapus entri transcript lama milik model Whisper lain untuk satu job/segmen.
+/// Dipanggil setelah transkripsi model aktif sukses agar hanya satu versi
+/// transcript yang tersimpan per segmen — mencegah kebingungan saat ganti model.
+pub fn prune_other_transcripts(job_dir: &Path, idx: u32, keep_model_token: &str) -> usize {
+    let prefix = cache_file(job_dir, &format!("transcript_{}_", idx))
+        .to_string_lossy()
+        .to_string();
+    crate::db::with(|conn| {
+        Ok(conn
+            .execute(
+                "DELETE FROM cache_entries WHERE kind='pipeline'
+                 AND cache_key LIKE ?1 AND cache_key <> ?2",
+                rusqlite::params![format!("{}%", prefix), keep_model_token],
+            )
+            .unwrap_or(0))
+    })
+    .unwrap_or(0)
+}
+
 pub fn is_fingerprint_valid(cached: &FileFingerprint, source_path: &Path) -> bool {
     fingerprint(source_path)
         .map(|current| current == *cached)

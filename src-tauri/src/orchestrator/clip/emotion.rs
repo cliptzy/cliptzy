@@ -34,8 +34,14 @@ impl ClipVideoUseCase {
                 read_json_cache::<EmotionCacheEntry>(&emotion_cache_path),
                 fingerprint(source_video),
             ) {
+                let whisper_model = if self.ctx.config.subtitle.whisper_model.is_empty() {
+                    "tiny".to_string()
+                } else {
+                    self.ctx.config.subtitle.whisper_model.clone()
+                };
                 if is_fingerprint_valid(&cached.source_fingerprint, source_video)
                     && cached.analysis_version == CURRENT_ANALYSIS_VERSION
+                    && cached.whisper_model == sanitize_cache_token(&whisper_model)
                 {
                     log::info!(
                         "Menggunakan analisis emosi dari cache: {:?}",
@@ -143,6 +149,7 @@ impl ClipVideoUseCase {
                             scheduled_effects: timeline.scheduled_effects.clone(),
                             scheduled_builtin_effects: timeline.scheduled_builtin_effects.clone(),
                             analysis_version: CURRENT_ANALYSIS_VERSION,
+                            whisper_model: sanitize_cache_token(&whisper_model),
                         },
                     );
                 }

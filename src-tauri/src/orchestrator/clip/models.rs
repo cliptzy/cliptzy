@@ -34,6 +34,10 @@ pub struct EmotionCacheEntry {
     /// Versi analisis yang menghasilkan entry ini (0 = sebelum upgrade model).
     #[serde(default)]
     pub analysis_version: u32,
+    /// Model Whisper yang dipakai saat transkrip dianalisis. Field lama tanpa
+    /// nilai ini dianggap "unknown" dan akan dianalisis ulang.
+    #[serde(default)]
+    pub whisper_model: String,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
