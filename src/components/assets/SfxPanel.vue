@@ -65,6 +65,43 @@
       </div>
     </section>
 
+    <!-- Master toggle + unduhan otomatis -->
+    <section class="border-t border-neutral pt-5 flex flex-col gap-3">
+      <div class="flex items-center justify-between bg-base-200 border border-neutral px-3 py-2 rounded-none">
+        <div class="flex flex-col">
+          <span class="text-sm font-bold text-base-content">Efek Suara (SFX) saat render</span>
+          <span class="text-[10px] text-secondary">SFX dari pustaka dipilih mengikuti emosi & durasi momen.</span>
+        </div>
+        <CToggle v-model="settings.config.ai.use_sfx" />
+      </div>
+
+      <div class="flex flex-col gap-2" :class="{ 'opacity-50 pointer-events-none': !settings.config.ai.use_sfx }">
+        <div class="flex items-center justify-between bg-base-200/50 px-3 py-2 rounded-none">
+          <div class="flex flex-col pr-2">
+            <span class="text-sm font-bold text-base-content">Unduh SFX Otomatis</span>
+            <span class="text-[10px] text-secondary">Fetch SFX baru dari MyInstants saat tidak ada SFX lokal yang cocok.</span>
+          </div>
+          <CToggle v-model="settings.config.ai.auto_fetch_sfx" />
+        </div>
+        <div
+          class="flex items-center justify-between bg-base-200/50 px-3 py-2 rounded-none"
+          :class="{ 'opacity-50 pointer-events-none': !settings.config.ai.auto_fetch_sfx }"
+        >
+          <div class="flex flex-col pr-2">
+            <span class="text-sm font-bold text-base-content">Maks. SFX Otomatis / Klip</span>
+            <span class="text-[10px] text-secondary">Batas jumlah SFX baru yang diunduh otomatis per klip (0 = nonaktif).</span>
+          </div>
+          <input
+            v-model.number="settings.config.ai.max_auto_sfx_per_clip"
+            type="number"
+            min="0"
+            max="10"
+            class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content"
+          />
+        </div>
+      </div>
+    </section>
+
     <!-- Pencarian MyInstants -->
     <section class="border-t border-neutral pt-5 flex flex-col gap-3">
       <div>
@@ -165,6 +202,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import IconPlay from "~icons/lucide/play";
 import IconTrash2 from "~icons/lucide/trash-2";
 import { useAppStore } from "../../stores/app";
+import { useSettingsStore } from "../../stores/settings";
 import {
   deleteAsset,
   downloadMyInstantsSfx,
@@ -183,6 +221,7 @@ import {
 } from "../../composables/useAssets";
 
 const appStore = useAppStore();
+const settings = useSettingsStore();
 const items = ref<AssetItem[]>([]);
 const busy = ref(false);
 const query = ref("");

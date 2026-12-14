@@ -34,7 +34,6 @@ export function applyCompilationTypeDefaults(
     compilation_type: string;
     crop_mode: string;
     max_segment_duration: number;
-    use_tts?: boolean;
     output_ratio?: string;
   },
 ) {
@@ -42,9 +41,6 @@ export function applyCompilationTypeDefaults(
   if (type === "reaction") {
     compilation.crop_mode = "none";
     compilation.max_segment_duration = 0;
-    if (compilation.use_tts !== undefined) {
-      compilation.use_tts = false;
-    }
   } else {
     compilation.crop_mode = compilation.crop_mode === "none" ? "default" : compilation.crop_mode;
     if (compilation.max_segment_duration === 0) {

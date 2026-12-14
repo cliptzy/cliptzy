@@ -10,6 +10,14 @@
       <CButton variant="ghost" size="sm" @click="refresh">Refresh</CButton>
     </div>
 
+    <div class="flex items-center justify-between bg-base-200 border border-neutral px-3 py-2 rounded-none">
+      <div class="flex flex-col">
+        <span class="text-sm font-bold text-base-content">Aset B-Roll saat render</span>
+        <span class="text-[10px] text-secondary">Video latar acak untuk mode Split B-Roll. Nonaktif = mode itu jatuh ke crop default.</span>
+      </div>
+      <CToggle v-model="settings.config.ai.use_broll" />
+    </div>
+
     <div class="flex flex-wrap gap-2">
       <CButton size="sm" :loading="busy" @click="importFile">Import Video</CButton>
       <CButton variant="secondary" size="sm" @click="openFolder">Buka Folder</CButton>
@@ -43,6 +51,7 @@ import { onMounted, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import IconTrash2 from "~icons/lucide/trash-2";
 import { useAppStore } from "../../stores/app";
+import { useSettingsStore } from "../../stores/settings";
 import {
   deleteAsset,
   importAsset,
@@ -52,6 +61,7 @@ import {
 } from "../../composables/useAssets";
 
 const appStore = useAppStore();
+const settings = useSettingsStore();
 const items = ref<AssetItem[]>([]);
 const busy = ref(false);
 

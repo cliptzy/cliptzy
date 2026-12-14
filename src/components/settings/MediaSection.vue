@@ -22,30 +22,6 @@
  </div>
  </div>
 
- <!-- TTS Voice -->
- <div class="bg-base-100 ">
- <h2 class="text-lg font-black text-base-content tracking-wide flex items-center gap-2 shrink-0">
- <IconMic class="w-5 h-5" /> Text-to-Speech (AI Voice)
- </h2>
- <div class="flex flex-col gap-3 mt-auto">
- <div class="flex flex-col gap-1">
- <span class="text-[10px] text-base-content uppercase font-bold">Bahasa Utama</span>
- <select v-model="settings.config.tts_language" class="w-full bg-base-200 border border-neutral rounded-none p-2.5 text-sm font-bold text-base-content focus:outline-none focus:ring-2 focus:ring-primary transition-colors cursor-pointer ">
- <option value="default">Deteksi Otomatis</option>
- <option value="id">Indonesia</option>
- <option value="en">English</option>
- </select>
- </div>
- <div class="flex flex-col gap-1">
- <span class="text-[10px] text-base-content uppercase font-bold">Karakter Suara</span>
- <select v-model="settings.config.tts_voice" class="w-full bg-base-200 border border-neutral rounded-none p-2.5 text-sm font-bold text-base-content focus:outline-none focus:ring-2 focus:ring-primary transition-colors cursor-pointer ">
- <option value="female">Wanita</option>
- <option value="male">Pria</option>
- </select>
- </div>
- </div>
- </div>
-
  <!-- Aset Media (Intro/Outro/Watermark) -->
  <div class="bg-base-100 ">
  <h2 class="text-lg font-black text-base-content tracking-wide flex items-center gap-2 shrink-0">
@@ -92,18 +68,6 @@
  </button>
  </div>
 
- <div class="flex items-center gap-2">
- <div @click="selectAsset('video_frame')" class="flex-1 flex items-center justify-between p-3 bg-base-200/50 rounded-none hover:bg-base-200 dark:hover:bg-base-300/50 transition-colors cursor-pointer group ">
- <div class="flex flex-col">
- <span class="text-sm font-bold text-base-content">BG Frame</span>
- <span class="text-[10px] font-bold text-secondary truncate max-w-[120px]" :title="settings.config.video_frame || ''">{{ settings.config.video_frame || 'Belum di-set' }}</span>
- </div>
- <IconUpload class="w-5 h-5 text-secondary transition-transform" />
- </div>
- <button v-if="settings.config.video_frame" @click="clearAsset('video_frame')" class="p-3 bg-base-100/50 rounded-none hover:bg-error hover:text-[var(--color-error)] dark:hover:bg-error transition-colors group  shrink-0" title="Hapus Background Frame">
- <IconTrash class="w-5 h-5 text-error group-hover:text-[var(--color-error)]" />
- </button>
- </div>
  </div>
  <p class="text-[10px] text-secondary mt-1 font-bold shrink-0">Posisi watermark kini dapat diatur secara real-time di halaman Studio.</p>
  </div>
@@ -117,7 +81,6 @@ import { invoke } from '@tauri-apps/api/core';
 
 // Icons
 import IconScissors from '~icons/lucide/scissors';
-import IconMic from '~icons/lucide/mic';
 import IconImage from '~icons/lucide/image';
 import IconUpload from '~icons/lucide/upload';
 import IconTrash from '~icons/lucide/trash';
@@ -125,12 +88,12 @@ import IconTrash from '~icons/lucide/trash';
 const settings = useSettingsStore();
 const appStore = useAppStore();
 
-function clearAsset(type: 'intro_video' | 'outro_video' | 'watermark_image' | 'video_frame') {
+function clearAsset(type: 'intro_video' | 'outro_video' | 'watermark_image') {
  // @ts-ignore - dynamic key assignment
  settings.config[type] = "";
 }
 
-async function selectAsset(type: 'intro_video' | 'outro_video' | 'watermark_image' | 'video_frame') {
+async function selectAsset(type: 'intro_video' | 'outro_video' | 'watermark_image') {
  let title = '';
  let filters = [];
 

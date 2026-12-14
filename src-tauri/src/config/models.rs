@@ -30,8 +30,6 @@ pub struct AIConfig {
     pub openai_key: String,
     pub openai_model: String,
     pub openai_base_url: String,
-    pub use_highlight: bool,
-    pub use_generate_intro: bool,
     pub use_emotion_detection: bool,
     pub use_voice_analysis: bool,
     pub use_audio_analysis: bool,
@@ -50,43 +48,11 @@ pub struct AIConfig {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
-pub struct YoutubeConfig {
-    pub upload: bool,
-    pub session: Option<String>,
-    pub client_id: String,
-    pub client_secret: String,
-    pub visibility: String,
-    pub auto_upload: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default)]
-pub struct TikTokConfig {
-    pub upload: bool,
-    pub session: Option<String>,
-    pub privacy: String,
-    pub auto_upload: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default)]
-pub struct InstagramConfig {
-    pub upload: bool,
-    pub business_id: String,
-    pub access_token: String,
-    pub session: Option<String>,
-    pub auto_upload: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default)]
 pub struct CompilationConfig {
     /// `meme_shorts` (vertikal) atau `reaction` (horizontal tanpa crop)
     pub compilation_type: String,
     pub ordering: String,
     pub numbering_duration: f64,
-    pub use_tts: bool,
-    pub tts_template: String,
     pub use_subtitle: bool,
     /// `none` = tanpa crop, pertahankan resolusi asli (mode reaksi)
     pub crop_mode: String,
@@ -97,18 +63,14 @@ pub struct CompilationConfig {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct AppConfig {
+    /// Folder output akhir (relatif terhadap app_data_dir bila bukan path absolut).
     pub output_dir: String,
     pub min_duration: u32,
-    pub min_score: f64,
-    pub max_clips: u32,
     pub padding: i32,
-    pub top_height: u32,
-    pub bottom_height: u32,
 
     pub intro_video: Option<String>,
     pub outro_video: Option<String>,
     pub watermark_image: Option<String>,
-    pub video_frame: Option<String>,
     pub watermark_position: String,
     pub burn_watermark: bool,
     pub burn_subtitle: bool,
@@ -120,8 +82,6 @@ pub struct AppConfig {
     pub job_dir: String,
     pub crop_mode: String,
     pub face_tracking_mode: String,
-    pub merge_clips: bool,
-    pub ui_locked: bool,
     pub broll_dir: String,
     pub sfx_dir: String,
     pub vfx_dir: String,
@@ -129,21 +89,13 @@ pub struct AppConfig {
     pub render_concurrency: u32,
 
     pub emotion: EmotionConfig,
-    pub upload_interval: f64,
     pub hw_accel: String,
     pub debug_mode: bool,
-    pub max_workers: u32,
 
-    pub tts_language: String,
-    pub tts_voice: String,
-    pub default_hashtags: String,
     pub browser: Option<String>,
 
     pub subtitle: SubtitleConfig,
     pub ai: AIConfig,
-    pub youtube: YoutubeConfig,
-    pub tiktok: TikTokConfig,
-    pub instagram: InstagramConfig,
     pub compilation: CompilationConfig,
 }
 

@@ -77,7 +77,7 @@ impl ClipVideoUseCase {
             .await?;
 
         // Salin hasil final ke folder output dengan nama berdasarkan judul video.
-        let output_dir = crate::paths::app_data_dir().join("output");
+        let output_dir = crate::paths::output_dir(&self.ctx.config.output_dir);
         std::fs::create_dir_all(&output_dir)?;
         let base_name = format!("{}_{}", sanitize_title(&payload.title), payload.segment_index);
         let final_output = output_dir.join(format!("{}.mp4", base_name));

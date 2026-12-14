@@ -115,7 +115,10 @@ fn calculate_size(dir: &std::path::Path) -> std::io::Result<u64> {
 
 #[tauri::command]
 pub async fn get_output_folder_size() -> Result<f64, String> {
-    let output_dir = crate::paths::app_data_dir().join("output");
+    let configured = crate::config::models::AppConfig::load()
+        .map(|c| c.output_dir)
+        .unwrap_or_default();
+    let output_dir = crate::paths::output_dir(&configured);
 
     if !output_dir.exists() {
         return Ok(0.0);
@@ -135,7 +138,10 @@ pub async fn get_output_folder_size() -> Result<f64, String> {
 
 #[tauri::command]
 pub async fn clean_output_folder() -> Result<(), String> {
-    let output_dir = crate::paths::app_data_dir().join("output");
+    let configured = crate::config::models::AppConfig::load()
+        .map(|c| c.output_dir)
+        .unwrap_or_default();
+    let output_dir = crate::paths::output_dir(&configured);
 
     if output_dir.exists() {
         if let Err(e) = std::fs::remove_dir_all(&output_dir) {

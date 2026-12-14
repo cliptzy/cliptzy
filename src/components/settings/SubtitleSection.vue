@@ -14,7 +14,6 @@
  <CToggle v-model="settings.config.burn_subtitle" />
  </div>
 
- <div :class="{ 'opacity-50 pointer-events-none': !settings.config.burn_subtitle }" class="flex flex-col gap-5">
  <div class="flex flex-col gap-1.5">
  <span class="text-[10px] text-secondary uppercase font-bold">Model Whisper</span>
  <select
@@ -23,8 +22,10 @@
  >
  <option v-for="m in WHISPER_MODELS" :key="m.value" :value="m.value">{{ m.label }}</option>
  </select>
+ <span class="text-[10px] text-secondary font-medium">Tetap dipakai transkripsi & analisis teks walau burn subtitle mati.</span>
  </div>
 
+ <div :class="{ 'opacity-50 pointer-events-none': !settings.config.burn_subtitle }">
  <SubtitleStyleControls variant="full" />
  </div>
 

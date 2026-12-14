@@ -305,7 +305,7 @@ pub async fn generate_msi_afterburner_osd(
         };
 
         // 7. ENGINE STATS
-        let engine_line = format!("{{\\c&H00A0A0A0&}}ENGINE   : {} | {}x{} | THR: {}", hw_label, v_w, v_h, config.max_workers);
+        let engine_line = format!("{{\\c&H00A0A0A0&}}ENGINE   : {} | {}x{} | THR: {}", hw_label, v_w, v_h, config.render_concurrency);
 
         let full_text = format!(
             "{{\\an7\\pos(30,40)}}{{\\c&H002080FF&}}CLIPTZY AI ENGINE OSD\\N{}\\N{}\\N{}\\N{}\\N{}\\N{}\\N{}",

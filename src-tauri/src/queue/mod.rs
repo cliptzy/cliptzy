@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
-use tokio::sync::{broadcast, Mutex, Semaphore};
+use tokio::sync::{broadcast, Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Serialize)]
@@ -47,17 +47,91 @@ pub struct CompilationJobPayload {
     pub output_filename: String,
 }
 
+/// Gate konkurensi yang limitnya bisa diubah saat runtime (tanpa restart).
+/// Menggantikan `tokio::Semaphore` yang permit maksimumnya immutable.
+struct ConcurrencyGate {
+    state: Mutex<GateState>,
+    notify: Notify,
+}
+
+struct GateState {
+    limit: usize,
+    active: usize,
+}
+
+pub struct GatePermit {
+    gate: Arc<ConcurrencyGate>,
+}
+
+impl Drop for GatePermit {
+    fn drop(&mut self) {
+        let gate = self.gate.clone();
+        tokio::spawn(async move {
+            {
+                let mut state = gate.state.lock().await;
+                state.active = state.active.saturating_sub(1);
+            }
+            gate.notify.notify_waiters();
+        });
+    }
+}
+
+impl ConcurrencyGate {
+    fn new(limit: usize) -> Self {
+        Self {
+            state: Mutex::new(GateState {
+                limit: limit.max(1),
+                active: 0,
+            }),
+            notify: Notify::new(),
+        }
+    }
+
+    async fn acquire(self: &Arc<Self>) -> GatePermit {
+        loop {
+            {
+                let mut state = self.state.lock().await;
+                if state.active < state.limit {
+                    state.active += 1;
+                    return GatePermit {
+                        gate: self.clone(),
+                    };
+                }
+            }
+            self.notify.notified().await;
+        }
+    }
+
+    async fn set_limit(&self, limit: usize) {
+        {
+            let mut state = self.state.lock().await;
+            state.limit = limit.max(1);
+        }
+        self.notify.notify_waiters();
+    }
+}
+
 pub struct QueueManager {
-    semaphore: Arc<Semaphore>,
+    gate: Arc<ConcurrencyGate>,
     tokens: Mutex<HashMap<String, CancellationToken>>,
 }
 
 impl QueueManager {
     pub fn new(concurrency: u32) -> Self {
         Self {
-            semaphore: Arc::new(Semaphore::new(concurrency.max(1) as usize)),
+            gate: Arc::new(ConcurrencyGate::new(concurrency.max(1) as usize)),
             tokens: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Ubah batas konkurensi saat runtime. Kenaikan langsung membuka slot
+    /// untuk job yang menunggu; penurunan berlaku saat job aktif selesai.
+    pub async fn set_concurrency(&self, concurrency: u32) {
+        self.gate.set_limit(concurrency.max(1) as usize).await;
+    }
+
+    async fn acquire_permit(&self) -> GatePermit {
+        self.gate.acquire().await
     }
 
     async fn register(&self, job_id: &str, token: CancellationToken) {
@@ -182,10 +256,7 @@ pub async fn enqueue_clip(app: AppHandle, payload: ClipPayload) -> Result<String
 
     let job_id_clone = job_id.clone();
     tokio::spawn(async move {
-        let _permit = match manager.semaphore.clone().acquire_owned().await {
-            Ok(permit) => permit,
-            Err(_) => return,
-        };
+        let _permit = manager.acquire_permit().await;
 
         if token.is_cancelled() {
             set_status(&job_id_clone, "cancelled", None, Some("Dibatalkan sebelum mulai"));
@@ -324,10 +395,7 @@ pub async fn enqueue_compilation(
     let job_id_clone = job_id.clone();
     let video_id = payload.video_id.clone();
     tokio::spawn(async move {
-        let _permit = match manager.semaphore.clone().acquire_owned().await {
-            Ok(permit) => permit,
-            Err(_) => return,
-        };
+        let _permit = manager.acquire_permit().await;
 
         if token.is_cancelled() {
             set_status(&job_id_clone, "cancelled", None, Some("Dibatalkan sebelum mulai"));

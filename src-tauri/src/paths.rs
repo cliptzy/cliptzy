@@ -17,3 +17,20 @@ pub fn app_data_dir() -> PathBuf {
         app_data.join("com.dickymuliafiqri.cliptzy")
     }
 }
+
+/// Resolusi folder output dari konfigurasi `output_dir`.
+/// - Kosong → `output` (default historis)
+/// - Absolut → dipakai apa adanya
+/// - Relatif → terhadap `app_data_dir()`
+pub fn output_dir(configured: &str) -> PathBuf {
+    let trimmed = configured.trim();
+    if trimmed.is_empty() {
+        return app_data_dir().join("output");
+    }
+    let path = PathBuf::from(trimmed);
+    if path.is_absolute() {
+        path
+    } else {
+        app_data_dir().join(path)
+    }
+}

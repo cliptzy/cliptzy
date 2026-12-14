@@ -297,13 +297,6 @@
           </div>
           <div class="flex items-center justify-between">
             <div class="flex flex-col">
-              <span class="text-sm font-bold text-base-content">TTS Penomoran</span>
-              <span class="text-[10px] text-secondary font-medium">Bacakan nomor urut</span>
-            </div>
-            <CToggle v-model="settings.config.compilation.use_tts" />
-          </div>
-          <div class="flex items-center justify-between">
-            <div class="flex flex-col">
               <span class="text-sm font-bold text-base-content">Subtitle Kompilasi</span>
               <span class="text-[10px] text-secondary font-medium">Burn subtitle pada output</span>
             </div>

@@ -101,20 +101,9 @@
  <span class="text-[10px] text-secondary uppercase font-bold">Durasi Penomoran ({{ settings.config.compilation.numbering_duration }}s)</span>
  <input type="range" min="1" max="10" step="0.5" v-model.number="settings.config.compilation.numbering_duration" class="w-full h-2 bg-neutral rounded-none appearance-none cursor-pointer mt-2 accent-primary" />
  </div>
- <div class="flex flex-col gap-1.5 md:">
- <span class="text-[10px] text-secondary uppercase font-bold">Template TTS Penomoran</span>
- <input v-model="settings.config.compilation.tts_template" type="text" placeholder="Nomor {n}! {name}!" class="w-full bg-base-200 border border-neutral rounded-none p-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary " />
- </div>
  </div>
 
  <div class="flex flex-col gap-3 pt-2 border-t border-neutral dark:border-neutral">
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col">
- <span class="text-sm font-bold">TTS Penomoran</span>
- <span class="text-[10px] text-secondary">Bacakan nomor urut via AI voice</span>
- </div>
- <CToggle v-model="settings.config.compilation.use_tts" />
- </label>
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
  <div class="flex flex-col">
  <span class="text-sm font-bold">Subtitle Kompilasi</span>

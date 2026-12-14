@@ -85,6 +85,17 @@
       </p>
     </section>
 
+    <!-- Master toggle VFX -->
+    <div class="bg-base-200 border border-neutral p-4 rounded-none flex items-center justify-between gap-4">
+      <div class="flex flex-col">
+        <span class="text-sm font-bold text-base-content">VFX Meme saat render</span>
+        <span class="text-[10px] text-secondary">
+          Klip reaksi greenscreen dipilih AI mengikuti momen lucu/kaget.
+        </span>
+      </div>
+      <CToggle v-model="settings.config.ai.use_add_meme" />
+    </div>
+
     <!-- Filter bawaan -->
     <div class="bg-base-200 border border-neutral p-4 rounded-none flex items-center justify-between gap-4">
       <div class="flex flex-col">

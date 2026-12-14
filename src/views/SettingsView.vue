@@ -42,7 +42,6 @@ import IconCaptions from '~icons/lucide/type';
 import IconScissors from '~icons/lucide/scissors';
 import IconFileVideo from '~icons/lucide/file-video';
 import IconLayers from '~icons/lucide/layers';
-import IconUpload from '~icons/lucide/upload';
 import IconBoxes from '~icons/lucide/boxes';
 import IconRefreshCw from '~icons/lucide/refresh-cw';
 import IconDatabase from '~icons/lucide/database';
@@ -55,7 +54,6 @@ import SubtitleSection from '../components/settings/SubtitleSection.vue';
 import MediaSection from '../components/settings/MediaSection.vue';
 import OutputSection from '../components/settings/OutputSection.vue';
 import CompilationSettingsSection from '../components/settings/CompilationSettingsSection.vue';
-import UploadSection from '../components/settings/UploadSection.vue';
 import ModelsSection from '../components/settings/ModelsSection.vue';
 import UpdateSection from '../components/settings/UpdateSection.vue';
 import DatabaseSection from '../components/settings/DatabaseSection.vue';
@@ -69,7 +67,6 @@ const tabs = [
   { id: 'media', label: 'Standar Pemotongan', icon: IconScissors, component: MediaSection },
   { id: 'output', label: 'Render & Output', icon: IconFileVideo, component: OutputSection },
   { id: 'compilation', label: 'Mode Kompilasi', icon: IconLayers, component: CompilationSettingsSection },
-  { id: 'upload', label: 'Auto Upload', icon: IconUpload, component: UploadSection },
   { id: 'update', label: 'Update Aplikasi', icon: IconRefreshCw, component: UpdateSection },
   { id: 'database', label: 'Database', icon: IconDatabase, component: DatabaseSection },
 ];

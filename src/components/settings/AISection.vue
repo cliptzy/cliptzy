@@ -148,14 +148,6 @@
  <span class="text-[10px] text-secondary uppercase font-bold tracking-widest">Fitur AI Analitik</span>
  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 mt-3">
  <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">AI Highlight</span><span class="text-[10px] text-secondary">Deteksi momen viral</span></div>
- <CToggle v-model="settings.config.ai.use_highlight" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Generate Intro</span><span class="text-[10px] text-secondary">Intro teks via AI</span></div>
- <CToggle v-model="settings.config.ai.use_generate_intro" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
  <div class="flex flex-col pr-2"><span class="text-sm font-bold">Visual Emotion</span><span class="text-[10px] text-secondary">Emosi wajah (ONNX)</span></div>
  <CToggle v-model="settings.config.ai.use_emotion_detection" />
  </label>
@@ -171,43 +163,21 @@
  <div class="flex flex-col pr-2"><span class="text-sm font-bold">Text Sentiment</span><span class="text-[10px] text-secondary">NLP transkrip</span></div>
  <CToggle v-model="settings.config.ai.use_text_analysis" />
  </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">VFX Meme</span><span class="text-[10px] text-secondary">Klip reaksi greenscreen yang dipilih AI mengikuti momen lucu/kaget</span></div>
- <CToggle v-model="settings.config.ai.use_add_meme" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Efek Kamera (FFmpeg)</span><span class="text-[10px] text-secondary">Filter bawaan FFmpeg: guncang layar, flash, B&W, deep-fried, zoom</span></div>
- <CToggle v-model="settings.config.ai.use_builtin_fx" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Unduh SFX Otomatis</span><span class="text-[10px] text-secondary">Fetch SFX MyInstants saat tidak ada yang cocok</span></div>
- <CToggle v-model="settings.config.ai.auto_fetch_sfx" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Maks. SFX Otomatis / Klip</span><span class="text-[10px] text-secondary">Batas unduhan baru per klip</span></div>
- <input v-model.number="settings.config.ai.max_auto_sfx_per_clip" type="number" min="0" max="10" class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Efek Suara (SFX)</span><span class="text-[10px] text-secondary">SFX dari pustaka, dipilih mengikuti emosi & durasi momen</span></div>
- <CToggle v-model="settings.config.ai.use_sfx" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Aset B-Roll</span><span class="text-[10px] text-secondary">Video latar acak untuk mode Split B-Roll</span></div>
- <CToggle v-model="settings.config.ai.use_broll" />
- </label>
- <label class="flex items-center justify-between bg-base-200/50 p-3 rounded-none cursor-pointer">
- <div class="flex flex-col pr-2"><span class="text-sm font-bold">Konkurensi Rendering</span><span class="text-[10px] text-secondary">Jumlah klip yang dirender bersamaan</span></div>
- <input v-model.number="settings.config.render_concurrency" type="number" min="1" max="6" class="w-20 bg-base-100 border border-neutral rounded-none px-2 py-1 text-xs text-base-content" />
- </label>
  </div>
+ <p class="text-[10px] text-secondary mt-2">
+ Toggle efek (SFX, VFX, B-Roll, kamera) ada di halaman Aset sesuai jenisnya, dan per-render di Studio → Inspector.
+ </p>
  </div>
 
  <!-- Test Agent Section -->
  <div class="pt-3 border-t border-neutral dark:border-neutral mt-4">
  <div class="flex items-center justify-between mb-2">
  <span class="text-[10px] text-secondary uppercase font-bold tracking-widest">Pengujian Agen AI (Fase 4)</span>
+ <button @click="showTestAgent = !showTestAgent" class="text-[10px] font-bold text-secondary hover:text-base-content">
+ {{ showTestAgent ? 'Sembunyikan' : 'Tampilkan' }}
+ </button>
  </div>
- <div class="flex flex-col gap-2">
+ <div v-if="showTestAgent" class="flex flex-col gap-2">
  <textarea
  v-model="testPrompt"
  rows="3"
@@ -241,6 +211,7 @@ import { AI_PROVIDERS, GEMINI_MODELS, OLLAMA_MODELS } from "../../constants/aiMo
 import IconSparkles from "~icons/lucide/sparkles";
 
 const settings = useSettingsStore();
+const showTestAgent = ref(false);
 
 const openaiModels = ref<string[]>([]);
 const isLoadingOpenaiModels = ref(false);

@@ -1,5 +1,6 @@
 use crate::config::models::AppConfig;
 use crate::error::CliptzyError;
+use tauri::Manager;
 
 #[tauri::command]
 pub async fn copy_asset_file(
@@ -20,13 +21,19 @@ pub async fn copy_asset_file(
 }
 
 #[tauri::command]
-pub async fn save_config_file(config_json: String) -> Result<(), CliptzyError> {
+pub async fn save_config_file(
+    app: tauri::AppHandle,
+    config_json: String,
+) -> Result<(), CliptzyError> {
     log::debug!("Menerima permintaan save_config_file dari Frontend");
     let config: AppConfig = serde_json::from_str(&config_json).map_err(|e| {
         log::error!("Payload config dari UI tidak valid: {}", e);
         CliptzyError::Config(e.to_string())
     })?;
     config.save()?;
+    // Konkurensi rendering berlaku langsung tanpa restart aplikasi.
+    let queue = app.state::<crate::AppState>().queue.clone();
+    queue.set_concurrency(config.render_concurrency).await;
     Ok(())
 }
 

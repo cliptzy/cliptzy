@@ -204,22 +204,25 @@
  >
  </div>
 
- <!-- Threads -->
+ <!-- Konkurensi Rendering -->
  <div class="flex flex-col gap-2 mt-2 shrink-0">
  <div class="flex justify-between items-center">
  <span class="text-xs font-bold text-base-content"
- >Maksimum Worker/Thread</span
+ >Konkurensi Rendering</span
  >
  <span
  class="text-xs font-black bg-primary text-[var(--color-primary-content)] px-3 py-1 rounded-none"
- >{{ settings.config.max_workers }}</span
+ >{{ settings.config.render_concurrency }}</span
  >
  </div>
+ <span class="text-[10px] text-secondary font-medium"
+ >Jumlah klip dirender bersamaan — berlaku langsung tanpa restart</span
+ >
  <input
  type="range"
  min="1"
- max="16"
- v-model.number="settings.config.max_workers"
+ max="6"
+ v-model.number="settings.config.render_concurrency"
  class="w-full h-2 bg-neutral rounded-none appearance-none cursor-pointer mt-2 accent-primary"
  />
  </div>
@@ -261,6 +264,79 @@
  </button>
  </div>
  </div>
+
+ <!-- Penyimpanan -->
+ <div class="bg-base-100 border border-neutral p-6 flex flex-col gap-5">
+ <h2 class="text-lg font-black text-base-content tracking-wide flex items-center gap-2 shrink-0">
+ <IconHardDrive class="w-5 h-5" /> Penyimpanan
+ </h2>
+ <div class="flex flex-col items-center justify-center relative">
+ <div
+ v-if="isCalculatingSize"
+ class="absolute inset-0 bg-base-200/50 flex items-center justify-center rounded-none backdrop-blur-sm z-10"
+ >
+ <span class="text-xs font-bold text-secondary animate-pulse">Menghitung...</span>
+ </div>
+ <div class="relative w-24 h-24 flex items-center justify-center mb-4">
+ <svg class="w-full transform -rotate-90" viewBox="0 0 100 100">
+ <circle cx="50" cy="50" r="40" stroke="rgba(0,0,0,0.05)" stroke-width="8" fill="none" />
+ <circle
+ cx="50"
+ cy="50"
+ r="40"
+ stroke="#ca8a04"
+ stroke-width="8"
+ fill="none"
+ stroke-linecap="round"
+ stroke-dasharray="251.2"
+ :stroke-dashoffset="calculateDashOffset()"
+ class="transition-all duration-1000 ease-out"
+ />
+ </svg>
+ <div class="absolute inset-0 flex flex-col items-center justify-center">
+ <span class="text-xl font-black text-base-content">{{ outputSize.toFixed(2) }}</span>
+ <span class="text-[10px] text-secondary font-bold">GB</span>
+ </div>
+ </div>
+ <button
+ @click="clearCache"
+ :disabled="isClearing"
+ class="w-full py-3 rounded-none bg-error/10 text-error text-xs font-bold hover:bg-error hover:text-[var(--color-error-content)] dark:hover:bg-error transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+ >
+ <IconTrash2 class="w-4 h-4" />
+ {{ isClearing ? "Membersihkan..." : "Bersihkan Folder Output" }}
+ </button>
+ </div>
+ </div>
+
+ <!-- Diagnostik / Log -->
+ <div class="bg-base-100 border border-neutral p-6 flex flex-col gap-3">
+ <h2 class="text-lg font-black text-base-content tracking-wide flex items-center gap-2 shrink-0">
+ <IconScrollText class="w-5 h-5" /> Diagnostik & Log
+ </h2>
+ <div class="flex items-center justify-between gap-3">
+ <div class="flex flex-col">
+ <span class="text-sm font-bold text-base-content">Level Log</span>
+ <span class="text-[10px] text-secondary">
+ Berlaku langsung tanpa restart. File: logs/cliptzy.log (rotasi 5 MB × 5).
+ </span>
+ </div>
+ <select
+ v-model="logLevel"
+ class="bg-base-200 border border-neutral rounded-none px-2 py-1.5 text-xs text-base-content"
+ @change="onLevelChange"
+ >
+ <option value="error">Error</option>
+ <option value="warn">Warning</option>
+ <option value="info">Info</option>
+ <option value="debug">Debug</option>
+ <option value="trace">Trace</option>
+ </select>
+ </div>
+ <button @click="openLogsFolder" class="self-start text-[10px] font-bold text-secondary hover:text-base-content">
+ Buka Folder Log
+ </button>
+ </div>
 </template>
 
 <script setup lang="ts">
@@ -268,6 +344,7 @@ import { ref, onMounted, onUnmounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSettingsStore } from "../../stores/settings";
+import { useAppStore } from "../../stores/app";
 import CProgress from "../CProgress.vue";
 
 // Icons
@@ -276,8 +353,12 @@ import IconPackage from "~icons/lucide/package";
 import IconCheckCircle from "~icons/lucide/check-circle-2";
 import IconXCircle from "~icons/lucide/x-circle";
 import IconLoader from "~icons/lucide/loader-2";
+import IconHardDrive from "~icons/lucide/hard-drive";
+import IconTrash2 from "~icons/lucide/trash-2";
+import IconScrollText from "~icons/lucide/scroll-text";
 
 const settings = useSettingsStore();
+const appStore = useAppStore();
 const availableAccels = ref<string[]>(["cpu"]);
 const isLoadingAccels = ref(true);
 
@@ -295,6 +376,70 @@ const installProgressText = ref("");
 const installProgressPercent = ref(0);
 
 let unlistenDepsProgress: any = null;
+
+const outputSize = ref(0.0);
+const isCalculatingSize = ref(true);
+const isClearing = ref(false);
+const logLevel = ref("info");
+
+const calculateDashOffset = () => {
+ const maxGB = 10.0;
+ const percentage = Math.min((outputSize.value / maxGB) * 100, 100);
+ const circumference = 251.2;
+ return circumference - (percentage / 100) * circumference;
+};
+
+const refreshSize = async () => {
+ isCalculatingSize.value = true;
+ try {
+ const size = await invoke<number>("get_output_folder_size");
+ outputSize.value = size;
+ } catch (e) {
+ console.error("Gagal mengambil ukuran folder:", e);
+ } finally {
+ isCalculatingSize.value = false;
+ }
+};
+
+const clearCache = async () => {
+ isClearing.value = true;
+ try {
+ await invoke("clean_output_folder");
+ appStore.addToast({
+ type: "success",
+ title: "Folder Dibersihkan",
+ message: `${outputSize.value.toFixed(2)} GB file dari folder output telah dihapus.`,
+ duration: 3000,
+ });
+ outputSize.value = 0.0;
+ await refreshSize();
+ } catch (e: any) {
+ appStore.addToast({
+ type: "error",
+ title: "Gagal Membersihkan",
+ message: e.toString() || "Gagal membersihkan folder output",
+ });
+ } finally {
+ isClearing.value = false;
+ }
+};
+
+const onLevelChange = async () => {
+ try {
+ await invoke("set_log_level", { level: logLevel.value });
+ appStore.addToast({ title: "Level log diubah", message: `Sekarang: ${logLevel.value}`, type: "success" });
+ } catch (error) {
+ appStore.addToast({ title: "Gagal mengubah level", message: String(error), type: "error" });
+ }
+};
+
+const openLogsFolder = async () => {
+ try {
+ await invoke("open_logs_folder");
+ } catch (error) {
+ appStore.addToast({ title: "Gagal membuka folder log", message: String(error), type: "error" });
+ }
+};
 
 const checkDeps = async () => {
   try {
@@ -337,6 +482,12 @@ const runInstallYtDlp = async () => {
 
 onMounted(async () => {
  checkDeps();
+ refreshSize();
+ try {
+ logLevel.value = await invoke<string>("get_log_level");
+ } catch {
+ logLevel.value = "info";
+ }
 
  unlistenDepsProgress = await listen("deps-progress", (event: any) => {
  installProgressText.value = event.payload.step;

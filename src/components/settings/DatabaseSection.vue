@@ -71,35 +71,11 @@
         </CButton>
       </div>
     </div>
-
-    <div class="border-t border-neutral pt-4 flex flex-col gap-2">
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex flex-col">
-          <span class="text-sm font-bold text-base-content">Level Log</span>
-          <span class="text-[10px] text-secondary">
-            Berlaku langsung tanpa restart. File: logs/cliptzy.log (rotasi 5 MB × 5).
-          </span>
-        </div>
-        <select
-          v-model="logLevel"
-          class="bg-base-200 border border-neutral rounded-none px-2 py-1.5 text-xs text-base-content"
-          @change="onLevelChange"
-        >
-          <option value="error">Error</option>
-          <option value="warn">Warning</option>
-          <option value="info">Info</option>
-          <option value="debug">Debug</option>
-          <option value="trace">Trace</option>
-        </select>
-      </div>
-      <CButton variant="ghost" size="xs" @click="openLogsFolder">Buka Folder Log</CButton>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import IconDatabase from "~icons/lucide/database";
 import { useAppStore } from "../../stores/app";
@@ -120,28 +96,6 @@ const info = ref<DatabaseInfo | null>(null);
 const tables = ref<TableInfo[]>([]);
 const loading = ref(false);
 const busy = ref(false);
-const logLevel = ref("info");
-
-const onLevelChange = async () => {
-  try {
-    await invoke("set_log_level", { level: logLevel.value });
-    appStore.addToast({
-      title: "Level log diubah",
-      message: `Sekarang: ${logLevel.value}`,
-      type: "success",
-    });
-  } catch (error) {
-    appStore.addToast({ title: "Gagal mengubah level", message: String(error), type: "error" });
-  }
-};
-
-const openLogsFolder = async () => {
-  try {
-    await invoke("open_logs_folder");
-  } catch (error) {
-    appStore.addToast({ title: "Gagal membuka folder log", message: String(error), type: "error" });
-  }
-};
 
 const refresh = async () => {
   loading.value = true;
@@ -264,6 +218,7 @@ const purgeRows = [
 const armed = ref<string | null>(null);
 const purging = ref<string | null>(null);
 let armedTimer: ReturnType<typeof setTimeout> | undefined;
+// Level log kini di Settings → Engine & Storage → Diagnostik & Log.
 
 const onPurge = async (target: string) => {
   if (armed.value !== target) {
@@ -295,10 +250,5 @@ const formatSize = (bytes: number) =>
 
 onMounted(async () => {
   await refresh();
-  try {
-    logLevel.value = await invoke<string>("get_log_level");
-  } catch {
-    logLevel.value = "info";
-  }
 });
 </script>
